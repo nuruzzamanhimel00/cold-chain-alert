@@ -10,6 +10,7 @@ Route::name('api.')->group(function () {
         ->middleware('throttle:login')
         ->name('login');
 
+
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
 
