@@ -2,24 +2,37 @@
 
 namespace Database\Seeders;
 
+use App\Models\Tenant;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
-     * Seed the application's database.
+     * Seed two demo tenants, each with an owner and a staff user.
+     *
+     * Demo data only: every account uses the password "password".
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        if (app()->isProduction()) {
+            $this->command->warn('Demo accounts are not seeded in production.');
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+            return;
+        }
+
+        foreach (['pharmacy' => 'Demo Pharmacy', 'foods' => 'Demo Foods'] as $domain => $name) {
+            $tenant = Tenant::factory()->create(['name' => $name]);
+
+            User::factory()->for($tenant)->owner()->create([
+                'name' => "{$name} Owner",
+                'email' => "owner@{$domain}.test",
+            ]);
+
+            User::factory()->for($tenant)->create([
+                'name' => "{$name} Staff",
+                'email' => "staff@{$domain}.test",
+            ]);
+        }
     }
 }

@@ -1,0 +1,31 @@
+# Implementation Progress
+
+| #   | Module                                            | Status          | Commit                                                       |
+| --- | ------------------------------------------------- | --------------- | ------------------------------------------------------------ |
+| 1   | Authentication & tenant foundation                | Awaiting review | `feat(auth): implement authentication and tenant foundation` |
+| 2   | Users & role-based access control                 | Pending         |                                                              |
+| 3   | Sensors & sensor API key                          | Pending         |                                                              |
+| 4   | Reading ingestion & sensor status                 | Pending         |                                                              |
+| 5   | Alert rules, alert engine & alert history         | Pending         |                                                              |
+| 6   | Webhooks, delivery log, re-send & SSRF protection | Pending         |                                                              |
+| 7   | Offline sensor detection                          | Pending         |                                                              |
+| 8   | README, Postman collection & final verification   | Pending         |                                                              |
+
+## Module 1
+
+**Done:** Sanctum cookie login for the web app, token login for API clients, `X-Tenant-ID`
+resolution (404 for another tenant), tenant-scoping trait that fails without a tenant,
+login and API rate limits, safe 404 responses, demo seeder.
+
+**Demo accounts** (`php artisan db:seed`, password `password`):
+`owner@pharmacy.test`, `staff@pharmacy.test`, `owner@foods.test`, `staff@foods.test`.
+
+**Testing:** Pest suite passing, Pint, TypeScript, `vp check` and production build passing.
+Login flow checked against MySQL over HTTP and in headless Chrome.
+
+## Open issues
+
+- PHPStan reports `BelongsToTenant` as unused until the first tenant-owned model (module 3).
+- PHPStan on Windows also reports `env()` calls inside `config/`. This happened before module 1;
+  the published `config/sanctum.php` adds three errors of its own there.
+  Checking `app`, `bootstrap/app.php`, `database` and `routes` avoids them.

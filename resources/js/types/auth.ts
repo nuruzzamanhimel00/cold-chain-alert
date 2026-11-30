@@ -1,12 +1,17 @@
+export type Tenant = {
+    id: number;
+    name: string;
+};
+
+export type UserRole = 'owner' | 'staff';
+
 export type User = {
     id: number;
     name: string;
     email: string;
-    avatar?: string;
-    email_verified_at: string | null;
-    created_at: string;
-    updated_at: string;
-    [key: string]: unknown; // This allows for additional properties...
+    role: UserRole;
+    tenant_id: number;
+    tenant: Tenant;
 };
 
 export type Auth = {
