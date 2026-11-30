@@ -1,0 +1,427 @@
+# Cold-Chain Alert Engine
+
+Multi-tenant temperature monitoring. Companies (tenants) register sensors, sensors send readings,
+and when a reading breaks a tenant's rule the system sends a signed webhook to that tenant's URL.
+
+Laravel 13 (PHP 8.3), MySQL 8, Laravel Queues (database driver), Sanctum, and a small React
+dashboard (Inertia, TypeScript) that uses the same JSON API as any other client.
+
+- [Setup](#setup)
+- [Using the API](#using-the-api)
+- [Architecture](#architecture)
+- [Multi-tenancy](#multi-tenancy)
+- [Alert states](#alert-states)
+- [Webhooks and retries](#webhooks-and-retries)
+- [Security](#security)
+- [Performance](#performance)
+- [Design decisions and trade-offs](#design-decisions-and-trade-offs)
+
+## Setup
+
+Requirements: PHP 8.3+, Composer 2, Node.js 22.18+ with npm, MySQL 8.
+
+```bash
+git clone <repository-url> cold-chain-alert
+cd cold-chain-alert
+cp .env.example .env          # then set DB_USERNAME and DB_PASSWORD
+composer setup                # dependencies, app key, migrations, frontend build
+php artisan db:seed           # demo data, run once (does nothing in production)
+php artisan dev               # web server, queue workers, scheduler and Vite
+```
+
+`composer setup` creates the `cold_chain_alert` database if it does not exist. Open
+<http://localhost:8000>.
+
+If you serve the app another way (Nginx, Laragon, Valet), set `APP_URL` and run the background
+processes yourself. Nothing is processed without them.
+
+```bash
+php artisan queue:work --queue=readings,default   # stores readings, evaluates rules
+php artisan queue:work --queue=webhooks           # sends webhooks; run two or more
+php artisan schedule:work                         # webhook retries and offline detection
+```
+
+Restart the workers and the scheduler after changing code or `.env`.
+
+### Demo accounts
+
+All use the password `password`.
+
+| Company       | Owner                 | Staff                 | Sensor       | Rule             |
+| ------------- | --------------------- | --------------------- | ------------ | ---------------- |
+| Demo Pharmacy | `owner@pharmacy.test` | `staff@pharmacy.test` | `fridge-01`  | > 8 for 10 min   |
+| Demo Foods    | `owner@foods.test`    | `staff@foods.test`    | `freezer-01` | > -15 for 10 min |
+
+Sensors need an API key: sign in as an owner and press **API key** on the Sensors page (or call
+`POST /api/tenant/sensor-api-key`). It is shown once.
+
+### Receiving webhooks locally
+
+Local and private addresses are blocked by default. To test against your own machine, set this in
+`.env` (it only works with `APP_ENV=local`) and restart the processes:
+
+```ini
+WEBHOOK_ALLOW_PRIVATE_URLS=true
+WEBHOOK_BACKOFF_SECONDS=10,20,40,80,160   # optional: see retries quickly
+```
+
+Save this as `receiver.php` anywhere outside `public/`:
+
+```php
+<?php
+
+$secret = 'my-test-secret-123456';
+$body = file_get_contents('php://input');
+$valid = hash_equals(hash_hmac('sha256', $body, $secret), $_SERVER['HTTP_X_SIGNATURE'] ?? '');
+
+file_put_contents('php://stderr', ($valid ? 'signature OK ' : 'signature BAD ').$body.PHP_EOL);
+http_response_code($valid ? 200 : 401);
+```
+
+Run `php -S 127.0.0.1:9099 receiver.php`, then add the endpoint `http://127.0.0.1:9099/hook` with
+that secret on the Webhooks page. Stop the receiver to watch retries in the delivery log.
+
+### Tests
+
+```bash
+php artisan test        # SQLite in memory, no database server needed
+composer ci:check       # frontend lint and types, Pint, PHPStan and the tests
+```
+
+### In production
+
+Set `APP_ENV=production`, `APP_DEBUG=false`, serve over HTTPS with `SESSION_SECURE_COOKIE=true`,
+keep the workers running under a process manager, and run the scheduler from cron
+(`* * * * * php artisan schedule:run`). Keep a real queue driver: with `QUEUE_CONNECTION=sync`,
+readings and webhooks would be processed inside the request. Back up `APP_KEY`; webhook secrets
+are encrypted with it. Monitor the workers and the `failed_jobs` table
+(`php artisan queue:retry all`).
+
+## Using the API
+
+Import [`postman_collection.json`](postman_collection.json) into Postman. Run **Login as owner**
+first; the following requests reuse the token and the IDs. The webhook requests expect the local
+receiver above.
+
+| Client    | Headers                                                     |
+| --------- | ----------------------------------------------------------- |
+| Dashboard | `Authorization: Bearer <token>`, `X-Tenant-ID: <tenant id>` |
+| Sensor    | `X-API-Key: <sensor API key>`                               |
+
+Send `Accept: application/json` with every request. The web app uses a Sanctum session cookie
+instead of a token.
+
+```bash
+# 1. Sign in. The response holds the token and data.tenant_id.
+curl -X POST http://localhost:8000/api/login -H "Accept: application/json" \
+  -d email=owner@pharmacy.test -d password=password
+
+# 2. Create the sensor API key.
+curl -X POST http://localhost:8000/api/tenant/sensor-api-key -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: $TENANT"
+
+# 3. Send a reading. Use the current time: more than 5 minutes ahead is rejected.
+curl -X POST http://localhost:8000/api/readings -H "Accept: application/json" \
+  -H "X-API-Key: $SENSOR_KEY" -H "Content-Type: application/json" \
+  -d "{\"sensor_id\":\"fridge-01\",\"value\":9.2,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}"
+
+# 4. Read the alert history.
+curl "http://localhost:8000/api/alerts?state=ALERTING&sensor_id=fridge-01" \
+  -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: $TENANT"
+```
+
+### Endpoints
+
+`{sensor}`, `{rule}`, `{user}`, `{endpoint}` and `{delivery}` are the numeric `id` from the API.
+The `sensor_id` in readings and filters is the device ID, such as `fridge-01`.
+
+| Method and path                                             | Access | Purpose / body                                                          |
+| ----------------------------------------------------------- | ------ | ----------------------------------------------------------------------- |
+| `POST /api/login`                                           | public | `email`, `password`                                                     |
+| `POST /api/logout`, `GET /api/me`                           | both   |                                                                         |
+| `POST /api/readings`                                        | sensor | `sensor_id`, `value`, `timestamp` (ISO 8601 with zone). Returns 202     |
+| `GET /api/sensors`                                          | both   | Sensor status: latest reading and `online` / `offline`                  |
+| `GET /api/sensors/{sensor}`                                 | both   |                                                                         |
+| `POST /api/sensors`, `PUT`, `DELETE .../{sensor}`           | owner  | `sensor_id`, `name`, `location`, `unit`, `offline_after_minutes`        |
+| `GET /api/sensors/{sensor}/readings`                        | both   | Newest first                                                            |
+| `GET`, `POST /api/sensors/{sensor}/rules`                   | owner  | `operator` (`>` or `<`), `threshold`, `duration_minutes`                |
+| `PUT`, `DELETE /api/rules/{rule}`                           | owner  |                                                                         |
+| `GET /api/alerts`                                           | both   | Filters `from`, `to`, `sensor_id`, `state` (`ALERTING`, `RESOLVED`)     |
+| `GET`, `POST /api/webhook-endpoints`                        | owner  | `url`, `events[]`, `is_active`, `secret` (optional, min. 16 characters) |
+| `GET`, `PUT`, `DELETE .../{endpoint}`                       | owner  |                                                                         |
+| `GET /api/webhook-deliveries`                               | both   | Filters `endpoint_id`, `status` (`pending`, `delivered`, `failed`)      |
+| `POST /api/webhook-deliveries/{delivery}/resend`            | owner  | Returns 202                                                             |
+| `POST /api/tenant/sensor-api-key`                           | owner  | Replaces the key                                                        |
+| `GET`, `POST /api/users`, `GET`, `PUT`, `DELETE .../{user}` | owner  | `name`, `email`, `role` (`owner`, `staff`), `password`                  |
+
+`from` and `to` filter on the time an alert started. A `to` date without a time includes that
+whole day (UTC).
+
+### Responses
+
+- One record: `{"data": {...}}`. Lists: `{"data": [...], "links": {...}, "meta": {...}}`, 15 per
+  page, `?page=2`. Readings and the delivery log have no total count.
+- Errors: `{"message": "..."}`, plus `"errors": {"field": [...]}` for validation.
+- Status codes: 200, 201, 202, 204, 400 (no `X-Tenant-ID`), 401, 403 (role not allowed), 404
+  (unknown, or another tenant's), 409 (cannot re-send now), 422, 429.
+- All times are UTC, ISO 8601.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Sensor -->|X-API-Key| Ingest[POST /api/readings]
+    Ingest -->|validate, queue, 202| RQ[[readings queue]]
+    RQ --> Process[ProcessReading]
+    Scheduler -->|every minute| Offline[Offline detection]
+    Process --> TX
+    Offline --> TX
+    TX["One transaction, sensor row locked:<br/>reading, rule evaluation, alert, delivery rows"]
+    TX -->|after commit| WQ[[webhooks queue]]
+    Scheduler -->|every 10 s: retries and lost jobs| WQ
+    WQ --> Send[SendWebhook]
+    Send -->|signed POST, 5 s timeout| Receiver[Tenant's URL]
+    Dashboard[React dashboard / API client] -->|X-Tenant-ID| API[Dashboard API]
+```
+
+A request passes through: route (authentication, tenant and Policy middleware) → Form Request
+(validation) → controller → service (business logic and transactions) → model. API Resources shape
+every response. Controllers hold no authorization or business logic.
+
+| Directory                 | Contents                                                         |
+| ------------------------- | ---------------------------------------------------------------- |
+| `app/Services`            | `AlertEvaluator`, `ReadingService`, the webhook services, ...    |
+| `app/Policies`            | Owner and Staff rules                                            |
+| `app/Http`                | Controllers, Form Requests, Resources, tenant and key middleware |
+| `app/Jobs`, `app/Console` | `ProcessReading`, `SendWebhook`, the two scheduled commands      |
+| `app/Models/Concerns`     | `BelongsToTenant`                                                |
+| `resources/js`            | React pages; they load all data from `/api`                      |
+
+### Roles
+
+| Action                                                   | Owner | Staff |
+| -------------------------------------------------------- | ----- | ----- |
+| Manage sensors, alert rules, webhook endpoints and users | yes   | no    |
+| View sensors, readings, alerts and delivery logs         | yes   | yes   |
+| Re-send a webhook delivery                               | yes   | no    |
+
+Policies are attached to routes with `->can()`. An owner cannot delete their own account or change
+their own role, and a company always keeps one owner.
+
+## Multi-tenancy
+
+One database; every tenant-owned table has a `tenant_id`.
+
+**Which tenant?**
+
+- Dashboard: the `X-Tenant-ID` header must equal the signed-in user's tenant. Anything else is
+  404 (a missing header is 400).
+- Sensors: the tenant that owns the SHA-256 hash of `X-API-Key`.
+- Background work: Laravel's hidden `Context` is saved in each job and restored by the worker.
+
+**How isolation is enforced**
+
+| Level          | Mechanism                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Queries        | The `BelongsToTenant` global scope. With no tenant set, a query throws instead of returning everything                               |
+| Writes         | `tenant_id` is filled from the current tenant and cannot be mass assigned from a request                                             |
+| URLs           | The tenant is resolved before route model binding, so another tenant's ID is a plain 404                                             |
+| Authorization  | Policies also compare tenants and answer "not found"                                                                                 |
+| Validation     | `unique` and `exists` rules bypass model scopes, so they filter by tenant explicitly                                                 |
+| Users          | `User` has no global scope (sign-in needs to find it), so user queries and route binding filter explicitly                           |
+| Queued jobs    | Jobs carry record IDs and the tenant context, and query again inside that tenant                                                     |
+| Scheduled jobs | Each of the two schedulers makes one cross-tenant query that only finds work (IDs), then handles every item inside `Tenant::runAs()` |
+
+`tests/Feature/ApiAccessTest.php` lists every dashboard route with its permission and checks each
+one for guests, both roles, a foreign tenant header and foreign records. A new route fails the test
+until it is added.
+
+## Alert states
+
+A rule is a condition on one sensor: `value > threshold` or `value < threshold` for
+`duration_minutes` (0 means immediately).
+
+```
+OK ──(broken for the full duration)──▶ ALERTING ──(a reading within the limit)──▶ RESOLVED
+                                          ▲                                          │
+                                          └────────(broken for the full duration)────┘
+```
+
+- An **episode** is an unbroken run of readings that break the rule. It alerts once, at the first
+  reading at least `duration_minutes` after the episode's first reading.
+- The alert resolves at the first reading back within the limit (a value equal to the threshold is
+  within it).
+- Webhooks are sent only on these two changes; further bad readings change nothing.
+- Each alert stores `started_at`, `triggered_at`, `ended_at`, `trigger_value` and the condition as
+  it was then.
+
+**Duplicates.** `(sensor_id, recorded_at)` is unique, and storing a reading, evaluating it and
+recording the webhooks happen in one transaction. A repeated reading or a retried job changes
+nothing; the first value wins.
+
+**Out-of-order readings.** Rules are evaluated by the readings' timestamps. Arrival order does not
+decide where episodes start and end:
+
+- a late reading can move an alert's start or end;
+- it can reveal an episode that is already over, which is stored as resolved (both events are sent);
+- it can split an episode in two.
+
+A raised alert is **never withdrawn**: the receiver has already been told. If a late reading shows
+the episode was shorter than it looked, the alert stays with its original trigger.
+
+**Concurrency.** The sensor row is locked while a reading is processed, so readings of one sensor
+are handled one at a time even with many workers. A unique key on `(alert_rule_id, started_at)` is
+the last guard against duplicate alerts.
+
+**Rule changes.** Changing a rule's condition ends its open alert (sending `alert.resolved` with a
+null value), and only later readings count for the new condition. Deleting a rule or sensor ends
+its open alert and keeps the history. A new rule is first evaluated when the next reading arrives.
+
+**Offline sensors.** Every minute, sensors whose newest reading is older than
+`offline_after_minutes` get one `sensor.offline` event. The outage ends only when a reading brings
+the sensor online again; after that, a new silence is reported again. A sensor that never reported
+is counted from the time it was added.
+
+## Webhooks and retries
+
+Events: `alert.triggered`, `alert.resolved`, `sensor.offline`. An endpoint receives the events it
+subscribes to.
+
+```json
+{
+    "id": "evt_01KB3W8Q2M5T6Y7Z8A9B0C1D2E",
+    "type": "alert.triggered",
+    "created_at": "2026-11-26T19:15:02Z",
+    "tenant_id": 1,
+    "data": {
+        "sensor_id": "fridge-01",
+        "rule_id": 4,
+        "alert_id": 12,
+        "value": 9.4,
+        "operator": ">",
+        "threshold": 8,
+        "duration_minutes": 10,
+        "occurred_at": "2026-11-26T19:15:00Z"
+    }
+}
+```
+
+`sensor.offline` carries `sensor_id`, `offline_after_minutes`, `last_reading_at` (null if it never
+reported) and `occurred_at`.
+
+| Header        | Value                                                      |
+| ------------- | ---------------------------------------------------------- |
+| `X-Signature` | Hex HMAC-SHA256 of the raw body with the endpoint's secret |
+| `X-Event-Id`  | The event `id`; the same on every attempt                  |
+| `X-Timestamp` | Unix time of this attempt                                  |
+
+**Delivery**
+
+1. A delivery row is written **in the same transaction** as the state change, so an alert cannot be
+   saved without its webhooks (an outbox).
+2. After the commit, the endpoint's next due delivery is put on the `webhooks` queue. Only one
+   delivery per endpoint is queued or being sent at a time.
+3. The job claims the delivery with a one-time token, sends it with a 5 second timeout and logs the
+   attempt: status, response code, error and next retry time.
+4. A 2xx response marks it `delivered`. Anything else (including redirects and timeouts) schedules
+   a retry after **30, 60, 120, 240 and 480 seconds**. After 6 attempts it is `failed`.
+5. Every 10 seconds the scheduler queues due retries, and deliveries whose job was lost: a job
+   holds a delivery only for a limited time.
+
+An owner can **re-send** any delivery: it gets a new set of attempts and keeps its event ID. This
+returns 409 while it is queued or being sent, or if the endpoint is inactive or deleted. An
+inactive endpoint gets no new events, and its pending deliveries wait until it is switched on
+again. Deleting an endpoint marks them failed and keeps the log.
+
+**Slow endpoints.** Webhooks have their own queue, so they never delay readings, and a slow
+endpoint can occupy only one worker, because its backlog stays in the database. Run at least two
+webhook workers, and add more as the number of endpoints grows.
+
+**Guarantees.** Delivery is _at least once_: if a worker dies after sending but before saving the
+result, the event is sent again, so receivers should ignore an `X-Event-Id` they have handled. Order
+is not guaranteed; `data.occurred_at` says when something happened.
+
+## Security
+
+- **SSRF:** only `http`/`https`; every address the host resolves to must be public (loopback,
+  private, link-local, multicast and IPv4-wrapping IPv6 ranges are refused). The URL is checked when
+  saved and before every request, the connection is pinned to the checked addresses, and redirects
+  and proxies are off. Response bodies are not stored.
+- **Secrets:** webhook secrets are encrypted (they must be readable to sign) and returned only when
+  the endpoint is created. The sensor API key is stored as a SHA-256 hash; a fast hash is enough
+  for a long random key. Passwords are hashed with bcrypt.
+- **Rate limits:** sign-in 5/min per email and IP; dashboard API 120/min per user; readings 600/min
+  per tenant (`READINGS_PER_MINUTE`); invalid sensor keys 20/min per IP, without ever blocking a
+  valid key.
+- **Input:** Form Requests validate every write and filter; models list their fillable fields, and
+  `tenant_id` and `role` are not among them.
+- **Access:** API tokens expire after 7 days and are revoked on logout, password change and user
+  deletion. API 404s do not name models.
+
+## Performance
+
+**Ingestion stays short:** look up the key, validate, queue, answer 202. Rules are never evaluated
+in the request.
+
+**Indexes on the main paths**
+
+| Table                | Index                                                                                  | Used by                               |
+| -------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
+| `tenants`            | unique `sensor_api_key_hash`                                                           | sensor authentication                 |
+| `sensors`            | unique `(tenant_id, external_id)`                                                      | ingestion                             |
+| `sensors`            | `(offline_since, offline_deadline_at)`                                                 | offline detection                     |
+| `sensor_readings`    | unique `(sensor_id, recorded_at)`                                                      | duplicates, reading history           |
+| `sensor_readings`    | `(sensor_id, recorded_at, value, tenant_id)`                                           | rule evaluation, from the index alone |
+| `alerts`             | `(tenant_id, started_at)`, `(tenant_id, state, started_at)`, `(sensor_id, started_at)` | alert history and filters             |
+| `alerts`             | unique `(alert_rule_id, started_at)`                                                   | the alert covering a time             |
+| `webhook_deliveries` | `tenant_id`, `(tenant_id, status)`, `webhook_endpoint_id`                              | delivery log and filters              |
+| `webhook_deliveries` | `(webhook_endpoint_id, status, next_retry_at)` and `(..., locked_until)`               | dispatching                           |
+
+**Decisions**
+
+- Rule evaluation never loads a history into memory. It reads single rows: the nearest good reading
+  on each side, the episode's first reading and the first reading past the duration.
+- The latest reading is copied onto the sensor, so the status list reads one table however many
+  readings exist. The cost is one extra update per reading.
+- `offline_deadline_at` is stored, so detection is an index range query instead of a calculation
+  over every sensor.
+- Lists eager load their relations (tests check that the query count does not grow with the rows)
+  and are always paginated. Readings and the delivery log grow without limit, so they skip the
+  `COUNT` query.
+- Rule evaluation, dispatching and the filtered delivery log name their index (`forceIndex`),
+  because MySQL can choose a much slower plan for them on large tables.
+
+**Measured** on a development machine with MySQL 8:
+
+| Case                                                   | Time             |
+| ------------------------------------------------------ | ---------------- |
+| Rule lookup, 200,000 readings per sensor               | ~890 ms → ~1 ms  |
+| First page of a 200,000-reading history                | ~10 ms           |
+| Slowest delivery log query, 200,000 deliveries         | ~360 ms → ~20 ms |
+| Offline detection over 100,500 sensors, none newly due | ~30 ms           |
+
+Next steps at larger scale would be Redis queues, readings partitioned by time with a retention
+policy, and cursor pagination for the long lists.
+
+## Design decisions and trade-offs
+
+| Decision                                             | Trade-off                                                                                                            |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Shared database with `tenant_id`, no tenancy package | Small and explicit. A query that skips Eloquent must filter itself; the fail-closed scope and tests reduce that risk |
+| One user belongs to one tenant; email is unique      | Simple sign-in. A refused email can hint that another company uses it, although the message does not say so          |
+| Numeric IDs                                          | Foreign IDs return 404, but gaps between IDs hint at overall platform volume. Public ULIDs would avoid this          |
+| Database queue and cache                             | No extra service to run. Redis would give more throughput and is a configuration change                              |
+| Sensor ID checked before queueing                    | One more query, and the sensor learns immediately that its ID is wrong                                               |
+| One sensor API key per tenant                        | As specified. Replacing it stops all of the tenant's sensors until they are updated                                  |
+| Duration is checked when a reading arrives           | No timers. A gap without readings counts towards the duration; silence is covered by `sensor.offline`                |
+| Raised alerts are never withdrawn                    | History matches what receivers were told, even if late data disagrees                                                |
+| Offline detection runs once a minute                 | An event can be up to a minute late; a shorter silence is not reported. A stalled readings worker looks like outages |
+| Outbox, at-least-once delivery                       | No lost events; receivers must ignore repeats                                                                        |
+| One delivery in flight per endpoint                  | Protects other tenants; a slow endpoint's own backlog drains slowly                                                  |
+| The signature covers the body only                   | As specified. `X-Timestamp` is not signed, so replay protection relies on the event ID                               |
+| Soft delete for sensors, rules and endpoints         | History survives; a deleted sensor ID cannot be reused                                                               |
+| Staff cannot see rules, endpoints or users           | The permission table gives Staff only sensors, readings, alerts and delivery logs                                    |
+
+**Not included:** tenant sign-up (the seeder creates demo tenants; a real deployment needs a way to
+provision them), Docker, a sensor simulator and a packaged mock receiver. Webhook host names must
+be ASCII (use punycode for international names).

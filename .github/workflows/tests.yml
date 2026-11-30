@@ -31,8 +31,13 @@ jobs:
         with:
           node-version: '22'
 
+      # No database server is needed: the build migrates SQLite, and the tests
+      # use SQLite in memory.
       - name: Setup Application
         run: composer setup
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
 
       - name: Run CI Checks
         run: composer ci:check

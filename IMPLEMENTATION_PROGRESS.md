@@ -8,8 +8,8 @@
 | 4   | Reading ingestion & sensor status                 | Completed       | `feat(readings): add reading ingestion and sensor status`    |
 | 5   | Alert rules, alert engine & alert history         | Completed       | `implement alert rules, evaluation engine, and history`      |
 | 6   | Webhooks, delivery log, re-send & SSRF protection | Completed       | `add signed delivery, retries and SSRF protectio`            |
-| 7   | Offline sensor detection                          | Awaiting review | Not committed yet                                            |
-| 8   | README, Postman collection & final verification   | Pending         |                                                              |
+| 7   | Offline sensor detection                          | Completed       | `detect offline sensors and send sensor.offline`             |
+| 8   | README, Postman collection & final verification   | Awaiting review | Not committed yet                                            |
 
 ## Module 1
 
@@ -170,8 +170,27 @@ one event for each silent sensor and none to the wrong tenant; detection over 10
 the deadline index (about 30 ms); the scheduler found a newly silent sensor and its signed webhook
 was delivered. No frontend change was needed.
 
+## Module 8
+
+**Done:** `README.md`, `postman_collection.json` (39 requests), a test that checks every dashboard
+route for guests, both roles, a foreign tenant header and foreign records, and `.env.example` set
+up for MySQL with `APP_DEBUG=false`.
+
+**Fixed during the final check:**
+
+- `composer ci:check` failed on a PHPStan error in `config/sanctum.php`.
+- `php artisan dev` required Bun, because of `bun.lock`, and failed on Windows when the project path
+  contained a space. It now uses npm, as `composer setup` does.
+- `php artisan dev` started one webhook worker, so a slow endpoint could delay other endpoints. It
+  now starts two.
+- The CI workflow now builds with SQLite, since `.env.example` points to MySQL.
+
+**Testing:** `composer ci:check` passing (frontend checks, TypeScript, Pint, PHPStan on all paths,
+Pest). On Windows, in a clean copy with a temporary MySQL database: `composer setup`, seeding,
+`php artisan dev`, all Postman requests, the README's receiver and curl examples, retries with the
+receiver stopped and then delivery, and one `sensor.offline` event. The changed CI workflow has not
+run on GitHub.
+
 ## Open issues
 
-- PHPStan on Windows also reports `env()` calls inside `config/`. This happened before module 1;
-  the published `config/sanctum.php` adds three errors of its own there.
-  Checking `app`, `bootstrap/app.php`, `database` and `routes` avoids them.
+- None known.

@@ -1,0 +1,1773 @@
+{
+    "info": {
+        "name": "Cold-Chain Alert Engine",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        "description": "Run the folders from top to bottom (or use the Collection Runner). Requests save the tokens and IDs that later requests use.\n\nBefore running: seed the demo data (`php artisan db:seed`) and keep the workers running (`php artisan dev`).\nThe webhook requests use a local receiver: set WEBHOOK_ALLOW_PRIVATE_URLS=true in .env and see \"Receiving webhooks locally\" in the README, or change `webhook_url` to a public URL.\n\nReadings are processed in the queue, so alerts and deliveries appear a moment after the readings are sent. In the Collection Runner, set a delay of 3000 ms between requests."
+    },
+    "auth": {
+        "type": "bearer",
+        "bearer": [
+            {
+                "key": "token",
+                "value": "{{token}}",
+                "type": "string"
+            }
+        ]
+    },
+    "variable": [
+        {
+            "key": "base_url",
+            "value": "http://localhost:8000"
+        },
+        {
+            "key": "owner_email",
+            "value": "owner@pharmacy.test"
+        },
+        {
+            "key": "staff_email",
+            "value": "staff@pharmacy.test"
+        },
+        {
+            "key": "password",
+            "value": "password"
+        },
+        {
+            "key": "webhook_url",
+            "value": "http://127.0.0.1:9099/hook"
+        },
+        {
+            "key": "webhook_secret",
+            "value": "my-test-secret-123456"
+        },
+        {
+            "key": "token",
+            "value": ""
+        },
+        {
+            "key": "staff_token",
+            "value": ""
+        },
+        {
+            "key": "tenant_id",
+            "value": ""
+        },
+        {
+            "key": "sensor_api_key",
+            "value": ""
+        },
+        {
+            "key": "sensor_db_id",
+            "value": ""
+        },
+        {
+            "key": "sensor_external_id",
+            "value": ""
+        },
+        {
+            "key": "rule_id",
+            "value": ""
+        },
+        {
+            "key": "endpoint_id",
+            "value": ""
+        },
+        {
+            "key": "delivery_id",
+            "value": ""
+        },
+        {
+            "key": "user_id",
+            "value": ""
+        },
+        {
+            "key": "new_user_email",
+            "value": ""
+        },
+        {
+            "key": "bad_reading_time",
+            "value": ""
+        },
+        {
+            "key": "good_reading_time",
+            "value": ""
+        },
+        {
+            "key": "future_time",
+            "value": ""
+        }
+    ],
+    "item": [
+        {
+            "name": "1. Auth",
+            "item": [
+                {
+                    "name": "Login as owner",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.collectionVariables.set('token', json.token);",
+                                    "    pm.collectionVariables.set('tenant_id', json.data.tenant_id);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"email\": \"{{owner_email}}\",\n    \"password\": \"{{password}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/login",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "login"]
+                        }
+                    }
+                },
+                {
+                    "name": "Login as staff",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.collectionVariables.set('staff_token', json.token);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"email\": \"{{staff_email}}\",\n    \"password\": \"{{password}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/login",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "login"]
+                        }
+                    }
+                },
+                {
+                    "name": "Me",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/me",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "me"]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "2. Sensors",
+            "item": [
+                {
+                    "name": "Create sensor",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('sensor_external_id', 'postman-' + Date.now());"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.collectionVariables.set('sensor_db_id', json.data.id);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"name\": \"Postman fridge\",\n    \"location\": \"Main store\",\n    \"unit\": \"°C\",\n    \"offline_after_minutes\": 15\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors"]
+                        }
+                    }
+                },
+                {
+                    "name": "Sensor status list",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors"]
+                        }
+                    }
+                },
+                {
+                    "name": "Show sensor",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors/{{sensor_db_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors", "{{sensor_db_id}}"]
+                        }
+                    }
+                },
+                {
+                    "name": "Update sensor",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"name\": \"Postman fridge\",\n    \"location\": \"Main store\",\n    \"unit\": \"°C\",\n    \"offline_after_minutes\": 15\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors/{{sensor_db_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors", "{{sensor_db_id}}"]
+                        }
+                    }
+                },
+                {
+                    "name": "Create sensor API key",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.collectionVariables.set('sensor_api_key', json.data.api_key);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/tenant/sensor-api-key",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "tenant", "sensor-api-key"]
+                        },
+                        "description": "Replaces the tenant's key: sensors using the old key stop working."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "3. Alert rules",
+            "item": [
+                {
+                    "name": "Create rule (immediate)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.collectionVariables.set('rule_id', json.data.id);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"operator\": \">\",\n    \"threshold\": 8,\n    \"duration_minutes\": 0\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors/{{sensor_db_id}}/rules",
+                            "host": ["{{base_url}}"],
+                            "path": [
+                                "api",
+                                "sensors",
+                                "{{sensor_db_id}}",
+                                "rules"
+                            ]
+                        },
+                        "description": "Duration 0 alerts on the first bad reading."
+                    }
+                },
+                {
+                    "name": "List rules",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors/{{sensor_db_id}}/rules",
+                            "host": ["{{base_url}}"],
+                            "path": [
+                                "api",
+                                "sensors",
+                                "{{sensor_db_id}}",
+                                "rules"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Update rule",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"operator\": \">\",\n    \"threshold\": 8,\n    \"duration_minutes\": 0\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/rules/{{rule_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "rules", "{{rule_id}}"]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "4. Webhook endpoints",
+            "item": [
+                {
+                    "name": "Create endpoint",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.collectionVariables.set('endpoint_id', json.data.id);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"url\": \"{{webhook_url}}\",\n    \"secret\": \"{{webhook_secret}}\",\n    \"events\": [\"alert.triggered\", \"alert.resolved\", \"sensor.offline\"],\n    \"is_active\": true\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-endpoints",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "webhook-endpoints"]
+                        },
+                        "description": "The secret is returned by this request only."
+                    }
+                },
+                {
+                    "name": "List endpoints",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-endpoints",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "webhook-endpoints"]
+                        }
+                    }
+                },
+                {
+                    "name": "Show endpoint",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-endpoints/{{endpoint_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": [
+                                "api",
+                                "webhook-endpoints",
+                                "{{endpoint_id}}"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Update endpoint",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"url\": \"{{webhook_url}}\",\n    \"secret\": \"{{webhook_secret}}\",\n    \"events\": [\"alert.triggered\", \"alert.resolved\", \"sensor.offline\"],\n    \"is_active\": true\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-endpoints/{{endpoint_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": [
+                                "api",
+                                "webhook-endpoints",
+                                "{{endpoint_id}}"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "5. Readings",
+            "item": [
+                {
+                    "name": "Send reading above the limit",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('bad_reading_time', new Date(Date.now() - 60 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z'));"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 202', () => pm.response.to.have.status(202));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-API-Key",
+                                "value": "{{sensor_api_key}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 9.4,\n    \"timestamp\": \"{{bad_reading_time}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/readings",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "readings"]
+                        },
+                        "description": "Triggers the alert."
+                    }
+                },
+                {
+                    "name": "Send the same reading again (ignored)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 202', () => pm.response.to.have.status(202));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-API-Key",
+                                "value": "{{sensor_api_key}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 9.4,\n    \"timestamp\": \"{{bad_reading_time}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/readings",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "readings"]
+                        }
+                    }
+                },
+                {
+                    "name": "Send reading within the limit",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('good_reading_time', new Date(Date.now() - 0 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z'));"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 202', () => pm.response.to.have.status(202));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-API-Key",
+                                "value": "{{sensor_api_key}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 4.5,\n    \"timestamp\": \"{{good_reading_time}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/readings",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "readings"]
+                        },
+                        "description": "Resolves the alert."
+                    }
+                },
+                {
+                    "name": "Reading history",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors/{{sensor_db_id}}/readings",
+                            "host": ["{{base_url}}"],
+                            "path": [
+                                "api",
+                                "sensors",
+                                "{{sensor_db_id}}",
+                                "readings"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "6. Reports",
+            "item": [
+                {
+                    "name": "Alert history",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/alerts",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "alerts"]
+                        }
+                    }
+                },
+                {
+                    "name": "Alert history, filtered",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/alerts?sensor_id={{sensor_external_id}}&state=RESOLVED&from=2026-01-01",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "alerts"],
+                            "query": [
+                                {
+                                    "key": "sensor_id",
+                                    "value": "{{sensor_external_id}}"
+                                },
+                                {
+                                    "key": "state",
+                                    "value": "RESOLVED"
+                                },
+                                {
+                                    "key": "from",
+                                    "value": "2026-01-01"
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Delivery log",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    if (json.data.length) {",
+                                    "        pm.collectionVariables.set('delivery_id', json.data[0].id);",
+                                    "    }",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-deliveries",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "webhook-deliveries"]
+                        }
+                    }
+                },
+                {
+                    "name": "Delivery log, filtered",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-deliveries?endpoint_id={{endpoint_id}}&status=delivered",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "webhook-deliveries"],
+                            "query": [
+                                {
+                                    "key": "endpoint_id",
+                                    "value": "{{endpoint_id}}"
+                                },
+                                {
+                                    "key": "status",
+                                    "value": "delivered"
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Re-send a delivery",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 202', () => pm.response.to.have.status(202));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-deliveries/{{delivery_id}}/resend",
+                            "host": ["{{base_url}}"],
+                            "path": [
+                                "api",
+                                "webhook-deliveries",
+                                "{{delivery_id}}",
+                                "resend"
+                            ]
+                        },
+                        "description": "Needs a delivery from the log above. Returns 409 while it is queued or being sent."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "7. Users",
+            "item": [
+                {
+                    "name": "Create user",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('new_user_email', 'postman-' + Date.now() + '@example.test');"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                                    "if (pm.response.code < 300) {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.collectionVariables.set('user_id', json.data.id);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Postman user\",\n    \"email\": \"{{new_user_email}}\",\n    \"role\": \"staff\",\n    \"password\": \"password-for-postman\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/users",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "users"]
+                        }
+                    }
+                },
+                {
+                    "name": "List users",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/users",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "users"]
+                        }
+                    }
+                },
+                {
+                    "name": "Show user",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/users/{{user_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "users", "{{user_id}}"]
+                        }
+                    }
+                },
+                {
+                    "name": "Update user",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Postman user, renamed\",\n    \"email\": \"{{new_user_email}}\",\n    \"role\": \"staff\",\n    \"password\": \"password-for-postman\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/users/{{user_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "users", "{{user_id}}"]
+                        }
+                    }
+                },
+                {
+                    "name": "Delete user",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/users/{{user_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "users", "{{user_id}}"]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "8. Refused requests",
+            "item": [
+                {
+                    "name": "Staff may view sensors",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{staff_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors"]
+                        }
+                    }
+                },
+                {
+                    "name": "Staff may not create a sensor (403)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{staff_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"name\": \"Postman fridge\",\n    \"location\": \"Main store\",\n    \"unit\": \"°C\",\n    \"offline_after_minutes\": 15\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors"]
+                        }
+                    }
+                },
+                {
+                    "name": "Another tenant in the header (404)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 404', () => pm.response.to.have.status(404));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "999999"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors"]
+                        }
+                    }
+                },
+                {
+                    "name": "Missing tenant header (400)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 400', () => pm.response.to.have.status(400));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors"]
+                        }
+                    }
+                },
+                {
+                    "name": "Timestamp too far in the future (422)",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('future_time', new Date(Date.now() - -3600 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z'));"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 422', () => pm.response.to.have.status(422));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-API-Key",
+                                "value": "{{sensor_api_key}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 5,\n    \"timestamp\": \"{{future_time}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/readings",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "readings"]
+                        }
+                    }
+                },
+                {
+                    "name": "Wrong sensor API key (401)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 401', () => pm.response.to.have.status(401));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-API-Key",
+                                "value": "sk_wrong"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 5,\n    \"timestamp\": \"{{good_reading_time}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/readings",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "readings"]
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "9. Clean up",
+            "item": [
+                {
+                    "name": "Delete rule",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/rules/{{rule_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "rules", "{{rule_id}}"]
+                        }
+                    }
+                },
+                {
+                    "name": "Delete endpoint",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/webhook-endpoints/{{endpoint_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": [
+                                "api",
+                                "webhook-endpoints",
+                                "{{endpoint_id}}"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Delete sensor",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/sensors/{{sensor_db_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "sensors", "{{sensor_db_id}}"]
+                        }
+                    }
+                },
+                {
+                    "name": "Logout",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 204', () => pm.response.to.have.status(204));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/logout",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "logout"]
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}

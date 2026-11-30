@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\NodePackageManager;
+use Illuminate\Support\NodePackageManagers\Npm;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -61,12 +63,19 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Make `php artisan dev` process the queues and run the scheduler. Webhooks
-     * have their own worker, so slow endpoints never delay readings.
+     * have their own workers, so slow endpoints never delay readings, and there
+     * are two, so one slow endpoint does not hold up the others.
      */
     protected function configureDevCommands(): void
     {
+        // Use npm, as `composer setup` does. A bun.lock file would otherwise
+        // require Bun, which fails on Windows when the path contains a space.
+        $this->app->bind(NodePackageManager::class, fn () => new NodePackageManager(new Npm));
+        DevCommands::register('npm run dev', 'vite');
+
         DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=readings,default', 'queue');
-        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=webhooks', 'webhooks');
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=webhooks', 'webhooks-1');
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=webhooks', 'webhooks-2');
         DevCommands::artisan('schedule:work', 'scheduler');
     }
 
