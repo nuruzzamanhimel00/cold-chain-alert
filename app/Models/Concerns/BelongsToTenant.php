@@ -5,6 +5,7 @@ namespace App\Models\Concerns;
 use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Isolates a model's rows by the current tenant.
@@ -23,5 +24,11 @@ trait BelongsToTenant
         static::creating(function (Model $model): void {
             $model->setAttribute('tenant_id', $model->getAttribute('tenant_id') ?? Tenant::currentId());
         });
+    }
+
+    /** @return BelongsTo<Tenant, $this> */
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 }

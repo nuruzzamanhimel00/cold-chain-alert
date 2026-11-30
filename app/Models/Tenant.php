@@ -5,6 +5,7 @@ namespace App\Models;
 use Closure;
 use Database\Factories\TenantFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -14,10 +15,12 @@ use LogicException;
 /**
  * @property int $id
  * @property string $name
+ * @property string|null $sensor_api_key_hash
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name'])]
+#[Hidden(['sensor_api_key_hash'])]
 class Tenant extends Model
 {
     /** @use HasFactory<TenantFactory> */

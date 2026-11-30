@@ -62,9 +62,9 @@ it('shares only safe user fields with the frontend', function () {
     $user = User::factory()->for($tenant)->owner()->create();
 
     $this->actingAs($user)
-        ->get(route('home'))
+        ->get(route('sensors'))
         ->assertInertia(fn (Assert $page) => $page
-            ->component('home')
+            ->component('sensors/index')
             ->where('auth.user.role', 'owner')
             ->where('auth.user.tenant.name', 'Demo Pharmacy')
             ->missing('auth.user.password')

@@ -1,7 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import type { SubmitEvent } from 'react';
-import { Button } from '@/components/button';
-import { Modal } from '@/components/modal';
+import { FormModal } from '@/components/form-modal';
 import { SelectField } from '@/components/select-field';
 import { TextField } from '@/components/text-field';
 import { useApi } from '@/hooks/use-api';
@@ -32,70 +30,60 @@ export function UserFormModal({ user, onClose, onSaved }: UserFormModalProps) {
     });
     const isSelf = user?.id === auth.user.id;
 
-    function submit(event: SubmitEvent) {
-        event.preventDefault();
-        send(user ? update(user.id) : store(), ({ data }) => onSaved(data));
-    }
-
     return (
-        <Modal title={user ? 'Edit user' : 'Add user'} onClose={onClose}>
-            <form onSubmit={submit} className="space-y-4">
-                {failure && (
-                    <p role="alert" className="text-sm text-red-600">
-                        {failure}
-                    </p>
-                )}
-                <TextField
-                    label="Name"
-                    name="name"
-                    required
-                    value={http.data.name}
-                    onChange={(e) => http.setData('name', e.target.value)}
-                    error={http.errors.name}
-                />
-                <TextField
-                    label="Email"
-                    name="email"
-                    type="email"
-                    required
-                    autoComplete="off"
-                    value={http.data.email}
-                    onChange={(e) => http.setData('email', e.target.value)}
-                    error={http.errors.email}
-                />
-                <SelectField
-                    label="Role"
-                    name="role"
-                    disabled={isSelf}
-                    value={http.data.role}
-                    onChange={(e) =>
-                        http.setData('role', e.target.value as UserRole)
-                    }
-                    error={http.errors.role}
-                >
-                    <option value="staff">Staff (view only)</option>
-                    <option value="owner">Owner (full access)</option>
-                </SelectField>
-                <TextField
-                    label={user ? 'New password (optional)' : 'Password'}
-                    name="password"
-                    type="password"
-                    required={!user}
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={http.data.password}
-                    onChange={(e) => http.setData('password', e.target.value)}
-                    error={http.errors.password}
-                />
-                <div className="flex justify-end gap-2">
-                    <Button type="button" variant="secondary" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button type="submit" disabled={http.processing}>
-                        {http.processing ? 'Saving…' : 'Save'}
-                    </Button>
-                </div>
-            </form>
-        </Modal>
+        <FormModal
+            title={user ? 'Edit user' : 'Add user'}
+            processing={http.processing}
+            failure={failure}
+            onClose={onClose}
+            onSubmit={() =>
+                send(user ? update(user.id) : store(), ({ data }) =>
+                    onSaved(data),
+                )
+            }
+        >
+            <TextField
+                label="Name"
+                name="name"
+                required
+                value={http.data.name}
+                onChange={(e) => http.setData('name', e.target.value)}
+                error={http.errors.name}
+            />
+            <TextField
+                label="Email"
+                name="email"
+                type="email"
+                required
+                autoComplete="off"
+                value={http.data.email}
+                onChange={(e) => http.setData('email', e.target.value)}
+                error={http.errors.email}
+            />
+            <SelectField
+                label="Role"
+                name="role"
+                disabled={isSelf}
+                value={http.data.role}
+                onChange={(e) =>
+                    http.setData('role', e.target.value as UserRole)
+                }
+                error={http.errors.role}
+            >
+                <option value="staff">Staff (view only)</option>
+                <option value="owner">Owner (full access)</option>
+            </SelectField>
+            <TextField
+                label={user ? 'New password (optional)' : 'Password'}
+                name="password"
+                type="password"
+                required={!user}
+                minLength={8}
+                autoComplete="new-password"
+                value={http.data.password}
+                onChange={(e) => http.setData('password', e.target.value)}
+                error={http.errors.password}
+            />
+        </FormModal>
     );
 }

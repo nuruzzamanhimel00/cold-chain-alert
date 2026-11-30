@@ -1,7 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\SensorApiKeyController;
+use App\Http\Controllers\Api\SensorController;
 use App\Http\Controllers\Api\UserController;
+use App\Models\Sensor;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -9,7 +13,6 @@ Route::name('api.')->group(function () {
     Route::post('login', [AuthController::class, 'login'])
         ->middleware('throttle:login')
         ->name('login');
-
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
@@ -29,6 +32,22 @@ Route::name('api.')->group(function () {
                     Route::put('{user}', 'update')->can('update', 'user')->name('update');
                     Route::delete('{user}', 'destroy')->can('delete', 'user')->name('destroy');
                 });
+
+            Route::controller(SensorController::class)
+                ->prefix('sensors')
+                ->name('sensors.')
+                ->whereNumber('sensor')
+                ->group(function () {
+                    Route::get('/', 'index')->can('viewAny', Sensor::class)->name('index');
+                    Route::post('/', 'store')->can('create', Sensor::class)->name('store');
+                    Route::get('{sensor}', 'show')->can('view', 'sensor')->name('show');
+                    Route::put('{sensor}', 'update')->can('update', 'sensor')->name('update');
+                    Route::delete('{sensor}', 'destroy')->can('delete', 'sensor')->name('destroy');
+                });
+
+            Route::post('tenant/sensor-api-key', [SensorApiKeyController::class, 'store'])
+                ->can('generateSensorApiKey', Tenant::class)
+                ->name('sensor-api-key.store');
         });
     });
 });

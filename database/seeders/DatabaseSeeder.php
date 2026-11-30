@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Sensor;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -9,7 +10,7 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed two demo tenants, each with an owner and a staff user.
+     * Seed two demo tenants, each with an owner, a staff user and a sensor.
      *
      * Demo data only: every account uses the password "password".
      */
@@ -21,8 +22,19 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        foreach (['pharmacy' => 'Demo Pharmacy', 'foods' => 'Demo Foods'] as $domain => $name) {
+        $companies = [
+            'pharmacy' => ['Demo Pharmacy', 'fridge-01', 'Vaccine fridge', 'Main store'],
+            'foods' => ['Demo Foods', 'freezer-01', 'Meat freezer', 'Warehouse'],
+        ];
+
+        foreach ($companies as $domain => [$name, $sensorId, $sensorName, $location]) {
             $tenant = Tenant::factory()->create(['name' => $name]);
+
+            Sensor::factory()->for($tenant)->create([
+                'external_id' => $sensorId,
+                'name' => $sensorName,
+                'location' => $location,
+            ]);
 
             User::factory()->for($tenant)->owner()->create([
                 'name' => "{$name} Owner",
