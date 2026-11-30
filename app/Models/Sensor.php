@@ -6,6 +6,8 @@ use App\Models\Concerns\BelongsToTenant;
 use Carbon\CarbonImmutable;
 use Database\Factories\SensorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +24,8 @@ use Illuminate\Support\Carbon;
  * @property int $offline_after_minutes
  * @property CarbonImmutable|null $last_reading_at Timestamp of the newest reading.
  * @property float|null $last_reading_value
+ * @property CarbonImmutable|null $offline_deadline_at
+ * @property CarbonImmutable|null $offline_since Set while a reported outage lasts.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -50,6 +54,8 @@ class Sensor extends Model
             'offline_after_minutes' => 'integer',
             'last_reading_at' => 'datetime',
             'last_reading_value' => 'float',
+            'offline_deadline_at' => 'datetime',
+            'offline_since' => 'datetime',
         ];
     }
 
@@ -72,5 +78,32 @@ class Sensor extends Model
     {
         return $this->last_reading_at !== null
             && $this->last_reading_at->greaterThan(now()->subMinutes($this->offline_after_minutes));
+    }
+
+    /**
+     * Sensors whose deadline passed and whose outage is not yet reported.
+     *
+     * @param  Builder<$this>  $query
+     */
+    #[Scope]
+    protected function overdue(Builder $query): void
+    {
+        $query->whereNull('offline_since')->where('offline_deadline_at', '<=', now());
+    }
+
+    /**
+     * The offline deadline follows the newest reading and the offline limit. A
+     * sensor that never reported is counted from the time it was added.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Sensor $sensor): void {
+            if ($sensor->exists && ! $sensor->isDirty(['last_reading_at', 'offline_after_minutes'])) {
+                return;
+            }
+
+            $from = $sensor->last_reading_at ?? $sensor->created_at?->toImmutable() ?? CarbonImmutable::now();
+            $sensor->offline_deadline_at = $from->addMinutes($sensor->offline_after_minutes);
+        });
     }
 }

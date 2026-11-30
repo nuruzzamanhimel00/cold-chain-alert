@@ -7,8 +7,8 @@
 | 3   | Sensors & sensor API key                          | Completed       | `implement sensor management and API key`                    |
 | 4   | Reading ingestion & sensor status                 | Completed       | `feat(readings): add reading ingestion and sensor status`    |
 | 5   | Alert rules, alert engine & alert history         | Completed       | `implement alert rules, evaluation engine, and history`      |
-| 6   | Webhooks, delivery log, re-send & SSRF protection | Awaiting review | Not committed yet                                            |
-| 7   | Offline sensor detection                          | Pending         |                                                              |
+| 6   | Webhooks, delivery log, re-send & SSRF protection | Completed       | `add signed delivery, retries and SSRF protectio`            |
+| 7   | Offline sensor detection                          | Awaiting review | Not committed yet                                            |
 | 8   | README, Postman collection & final verification   | Pending         |                                                              |
 
 ## Module 1
@@ -143,6 +143,32 @@ verified, retries and final failure as configured, redirects not followed, no ev
 and another tenant's webhooks arrived while a slow endpoint was timing out. With 200,000 deliveries,
 the slowest log queries went from 360 ms to about 20 ms after naming indexes and dropping the total
 count. Pages checked in headless Chrome, including a 375px screen.
+
+## Module 7
+
+**Done:** a command that runs every minute sends `sensor.offline` when a sensor's newest reading is
+older than its `offline_after_minutes`, once per outage, through the same webhook delivery as
+alerts.
+
+**Existing databases:** run `php artisan migrate`, and keep `php artisan schedule:work` and the
+`webhooks` worker running. The migration gives existing sensors a deadline, so those that are
+already silent are reported on the first run.
+
+**Decisions and trade-offs:**
+
+- An outage ends only when a reading brings the sensor back online. A late reading from the silent
+  period does not end it, and changing the limit does not report it again.
+- A sensor that never reported is counted from the time it was added.
+- Detection runs once a minute, so an event can be up to a minute late, and a silence that ends
+  before the next run is not reported.
+- The reading's timestamp decides, as in the sensor list. If the `readings` worker is stopped or
+  far behind, sensors are reported offline although their readings are still queued.
+
+**Testing:** Pest suite passing, Pint and PHPStan (outside `config/`) passing. In a temporary MySQL
+database: 500 overdue sensors of 5 tenants, 4 detections and 2 reading workers at once gave exactly
+one event for each silent sensor and none to the wrong tenant; detection over 100,500 sensors used
+the deadline index (about 30 ms); the scheduler found a newly silent sensor and its signed webhook
+was delivered. No frontend change was needed.
 
 ## Open issues
 

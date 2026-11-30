@@ -83,6 +83,14 @@ class ReadingService
         $sensor->forceFill([
             'last_reading_at' => $reading->recorded_at,
             'last_reading_value' => $reading->value,
-        ])->save();
+        ]);
+
+        // A reported outage ends only when the sensor is back online. A reading
+        // sent late from the silent period does not end it.
+        if ($sensor->isOnline()) {
+            $sensor->offline_since = null;
+        }
+
+        $sensor->save();
     }
 }
