@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ReadingController;
 use App\Http\Controllers\Api\SensorApiKeyController;
 use App\Http\Controllers\Api\SensorController;
+use App\Http\Controllers\Api\SensorReadingController;
 use App\Http\Controllers\Api\UserController;
 use App\Models\Sensor;
 use App\Models\Tenant;
@@ -13,6 +15,11 @@ Route::name('api.')->group(function () {
     Route::post('login', [AuthController::class, 'login'])
         ->middleware('throttle:login')
         ->name('login');
+
+    // Sensor ingestion: authenticated by the tenant's sensor API key, not by a user.
+    Route::post('readings', [ReadingController::class, 'store'])
+        ->middleware(['sensor.key', 'throttle:readings'])
+        ->name('readings.store');
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
@@ -44,6 +51,11 @@ Route::name('api.')->group(function () {
                     Route::put('{sensor}', 'update')->can('update', 'sensor')->name('update');
                     Route::delete('{sensor}', 'destroy')->can('delete', 'sensor')->name('destroy');
                 });
+
+            Route::get('sensors/{sensor}/readings', [SensorReadingController::class, 'index'])
+                ->can('view', 'sensor')
+                ->whereNumber('sensor')
+                ->name('sensors.readings.index');
 
             Route::post('tenant/sensor-api-key', [SensorApiKeyController::class, 'store'])
                 ->can('generateSensorApiKey', Tenant::class)

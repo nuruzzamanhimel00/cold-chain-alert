@@ -1,18 +1,30 @@
+import type { ReactNode } from 'react';
 import { Button } from '@/components/button';
 
 type RowActionsProps = {
-    onEdit: () => void;
+    /** Leave out when the user cannot edit the row. */
+    onEdit?: () => void;
     /** Leave out when the row cannot be deleted. */
     onDelete?: () => void;
     deleting?: boolean;
+    /** Other row buttons, shown first. */
+    children?: ReactNode;
 };
 
-export function RowActions({ onEdit, onDelete, deleting }: RowActionsProps) {
+export function RowActions({
+    onEdit,
+    onDelete,
+    deleting,
+    children,
+}: RowActionsProps) {
     return (
         <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={onEdit}>
-                Edit
-            </Button>
+            {children}
+            {onEdit && (
+                <Button type="button" variant="secondary" onClick={onEdit}>
+                    Edit
+                </Button>
+            )}
             {onDelete && (
                 <Button
                     type="button"

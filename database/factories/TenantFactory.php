@@ -21,4 +21,12 @@ class TenantFactory extends Factory
             'name' => fake()->company(),
         ];
     }
+
+    /**
+     * Give the tenant a known sensor API key.
+     */
+    public function withSensorApiKey(string $key): static
+    {
+        return $this->state(['sensor_api_key_hash' => hash('sha256', $key)]);
+    }
 }

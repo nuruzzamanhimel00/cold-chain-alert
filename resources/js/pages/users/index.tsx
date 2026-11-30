@@ -75,6 +75,7 @@ export default function UsersIndex() {
             {users.meta && (
                 <Pagination
                     meta={users.meta}
+                    hasNext={users.hasNext}
                     disabled={users.loading}
                     onChange={users.load}
                 />

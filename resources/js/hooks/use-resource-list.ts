@@ -49,6 +49,7 @@ export function useResourceList<T>(
     return {
         items: list.http.response?.data,
         meta,
+        hasNext: !!list.http.response?.links.next,
         loading: list.http.processing,
         removing: removal.http.processing,
         error: list.failure ?? removal.failure ?? refusal,

@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Carbon\CarbonImmutable;
 use Database\Factories\SensorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -18,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property string $location
  * @property string $unit
  * @property int $offline_after_minutes
+ * @property CarbonImmutable|null $last_reading_at Timestamp of the newest reading.
+ * @property float|null $last_reading_value
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -44,6 +48,23 @@ class Sensor extends Model
     {
         return [
             'offline_after_minutes' => 'integer',
+            'last_reading_at' => 'datetime',
+            'last_reading_value' => 'float',
         ];
+    }
+
+    /** @return HasMany<SensorReading, $this> */
+    public function readings(): HasMany
+    {
+        return $this->hasMany(SensorReading::class);
+    }
+
+    /**
+     * A sensor is online while its newest reading is within its offline limit.
+     */
+    public function isOnline(): bool
+    {
+        return $this->last_reading_at !== null
+            && $this->last_reading_at->greaterThan(now()->subMinutes($this->offline_after_minutes));
     }
 }

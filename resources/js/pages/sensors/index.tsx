@@ -6,9 +6,12 @@ import { DataTable } from '@/components/data-table';
 import { Feedback } from '@/components/feedback';
 import { PageHeader } from '@/components/page-header';
 import { Pagination } from '@/components/pagination';
+import { ReadingsModal } from '@/components/readings-modal';
 import { RowActions } from '@/components/row-actions';
 import { SensorFormModal } from '@/components/sensor-form-modal';
+import { SensorStatus } from '@/components/sensor-status';
 import { useResourceList } from '@/hooks/use-resource-list';
+import { formatDateTime } from '@/lib/utils';
 import { destroy, index } from '@/routes/api/sensors';
 import type { Sensor } from '@/types';
 
@@ -20,6 +23,7 @@ export default function SensorsIndex() {
     );
     // `null` creates a new sensor, `undefined` means the form is closed.
     const [editing, setEditing] = useState<Sensor | null>();
+    const [viewing, setViewing] = useState<Sensor>();
     const [showingApiKey, setShowingApiKey] = useState(false);
 
     function openForm(sensor: Sensor | null) {
@@ -36,6 +40,14 @@ export default function SensorsIndex() {
         <>
             <Head title="Sensors" />
             <PageHeader title="Sensors">
+                <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={sensors.loading}
+                    onClick={() => sensors.load(sensors.meta?.current_page)}
+                >
+                    Refresh
+                </Button>
                 {canManage && (
                     <>
                         <Button
@@ -58,13 +70,14 @@ export default function SensorsIndex() {
                     'Sensor ID',
                     'Name',
                     'Location',
-                    'Unit',
+                    'Status',
+                    'Latest reading',
                     'Offline after',
                 ]}
                 items={sensors.items}
                 emptyMessage="No sensors yet."
                 failed={!!sensors.error}
-                hasActions={canManage}
+                hasActions
                 row={(sensor) => (
                     <>
                         <td className="font-mono whitespace-nowrap">
@@ -72,22 +85,56 @@ export default function SensorsIndex() {
                         </td>
                         <td>{sensor.name}</td>
                         <td>{sensor.location}</td>
-                        <td>{sensor.unit}</td>
-                        <td>{sensor.offline_after_minutes} min</td>
-                        {canManage && (
-                            <td>
-                                <RowActions
-                                    onEdit={() => openForm(sensor)}
-                                    onDelete={() =>
-                                        sensors.remove(
-                                            sensor.name,
-                                            destroy(sensor.id),
-                                        )
-                                    }
-                                    deleting={sensors.removing}
-                                />
-                            </td>
-                        )}
+                        <td>
+                            <SensorStatus status={sensor.status} />
+                        </td>
+                        <td className="whitespace-nowrap">
+                            {sensor.latest_reading ? (
+                                <>
+                                    <span className="font-medium">
+                                        {sensor.latest_reading.value}{' '}
+                                        {sensor.unit}
+                                    </span>
+                                    <span className="block text-xs text-slate-500">
+                                        {formatDateTime(
+                                            sensor.latest_reading.recorded_at,
+                                        )}
+                                    </span>
+                                </>
+                            ) : (
+                                <span className="text-slate-500">None yet</span>
+                            )}
+                        </td>
+                        <td className="whitespace-nowrap">
+                            {sensor.offline_after_minutes} min
+                        </td>
+                        <td>
+                            <RowActions
+                                onEdit={
+                                    canManage
+                                        ? () => openForm(sensor)
+                                        : undefined
+                                }
+                                onDelete={
+                                    canManage
+                                        ? () =>
+                                              sensors.remove(
+                                                  sensor.name,
+                                                  destroy(sensor.id),
+                                              )
+                                        : undefined
+                                }
+                                deleting={sensors.removing}
+                            >
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => setViewing(sensor)}
+                                >
+                                    Readings
+                                </Button>
+                            </RowActions>
+                        </td>
                     </>
                 )}
             />
@@ -95,6 +142,7 @@ export default function SensorsIndex() {
             {sensors.meta && (
                 <Pagination
                     meta={sensors.meta}
+                    hasNext={sensors.hasNext}
                     disabled={sensors.loading}
                     onChange={sensors.load}
                 />
@@ -105,6 +153,12 @@ export default function SensorsIndex() {
                     sensor={editing}
                     onClose={() => setEditing(undefined)}
                     onSaved={saved}
+                />
+            )}
+            {viewing && (
+                <ReadingsModal
+                    sensor={viewing}
+                    onClose={() => setViewing(undefined)}
                 />
             )}
             {showingApiKey && (

@@ -24,6 +24,14 @@ class SensorApiKeyService
         return $key;
     }
 
+    /**
+     * The ID of the tenant that owns the key, or null when no tenant does.
+     */
+    public function tenantIdFor(string $key): ?int
+    {
+        return Tenant::query()->where('sensor_api_key_hash', $this->hash($key))->first(['id'])?->id;
+    }
+
     private function hash(string $key): string
     {
         return hash('sha256', $key);

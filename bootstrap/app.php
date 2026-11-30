@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateSensorApiKey;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveTenant;
 use Illuminate\Foundation\Application;
@@ -8,6 +9,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -25,12 +27,21 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->statefulApi();
 
-        $middleware->alias(['tenant' => ResolveTenant::class]);
+        $middleware->alias([
+            'tenant' => ResolveTenant::class,
+            'sensor.key' => AuthenticateSensorApiKey::class,
+        ]);
 
         // The tenant must be known before route model binding queries tenant-owned models.
         $middleware->prependToPriorityList(
             before: SubstituteBindings::class,
             prepend: ResolveTenant::class,
+        );
+
+        // Reading rate limits are counted per tenant, so the key is checked first.
+        $middleware->prependToPriorityList(
+            before: ThrottleRequests::class,
+            prepend: AuthenticateSensorApiKey::class,
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {

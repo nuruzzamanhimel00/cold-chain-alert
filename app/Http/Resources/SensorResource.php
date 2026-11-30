@@ -23,6 +23,11 @@ class SensorResource extends JsonResource
             'location' => $this->location,
             'unit' => $this->unit,
             'offline_after_minutes' => $this->offline_after_minutes,
+            'status' => $this->isOnline() ? 'online' : 'offline',
+            'latest_reading' => $this->last_reading_at === null ? null : [
+                'value' => $this->last_reading_value,
+                'recorded_at' => $this->last_reading_at->toIso8601ZuluString(),
+            ],
         ];
     }
 }

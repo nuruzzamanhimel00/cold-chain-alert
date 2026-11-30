@@ -4,8 +4,8 @@
 | --- | ------------------------------------------------- | --------------- | ------------------------------------------------------------ |
 | 1   | Authentication & tenant foundation                | Completed       | `feat(auth): implement authentication and tenant foundation` |
 | 2   | Users & role-based access control                 | Completed       | `feat(users): implement user management with roles`          |
-| 3   | Sensors & sensor API key                          | Awaiting review | Not committed yet                                            |
-| 4   | Reading ingestion & sensor status                 | Pending         |                                                              |
+| 3   | Sensors & sensor API key                          | Completed       | `implement sensor management and API key`                    |
+| 4   | Reading ingestion & sensor status                 | Awaiting review | Not committed yet                                            |
 | 5   | Alert rules, alert engine & alert history         | Pending         |                                                              |
 | 6   | Webhooks, delivery log, re-send & SSRF protection | Pending         |                                                              |
 | 7   | Offline sensor detection                          | Pending         |                                                              |
@@ -48,6 +48,27 @@ authentication, and a rejected request no longer redirects in a loop.
 
 **Testing:** Pest suite passing, Pint, PHPStan (outside `config/`), TypeScript, `vp check` and
 production build passing. Sensors and users pages checked against MySQL in headless Chrome.
+
+## Module 4
+
+**Done:** `POST /api/readings` authenticated by the tenant's sensor API key (202, queued on the
+`readings` queue), per-tenant rate limit and a separate limit on invalid keys, duplicate
+readings ignored, out-of-order readings ordered by their timestamp, timestamps more than
+5 minutes ahead rejected, latest reading and online/offline status in the sensor list, reading
+history per sensor (API and popup).
+
+**Existing databases:** run `php artisan migrate`, and keep a worker running:
+`php artisan queue:work --queue=readings,default` (`php artisan dev` starts one).
+
+**Decisions:** the latest reading is copied onto the sensor, so the status list never reads the
+readings table. The reading history has no total count. A job that fails all 5 attempts is kept
+in `failed_jobs` and can be retried with `php artisan queue:retry`.
+
+**Testing:** Pest suite passing, Pint, PHPStan (outside `config/`), TypeScript, `vp check` and
+production build passing. On MySQL: readings sent over HTTP, 200 concurrent readings processed
+by 4 workers without duplicates or failures, and the first history page of a 200,000 reading
+sensor served by the sensor and time index in about 10 ms. Pages checked in headless Chrome,
+including a 375px screen.
 
 ## Open issues
 

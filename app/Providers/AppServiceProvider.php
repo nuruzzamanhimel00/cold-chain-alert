@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureRateLimiting();
+        $this->configureDevCommands();
     }
 
     /**
@@ -50,6 +53,18 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)
             ->by((string) ($request->user()?->id ?: $request->ip())));
+
+        // Runs after the sensor API key has identified the tenant.
+        RateLimiter::for('readings', fn () => Limit::perMinute(config()->integer('coldchain.readings_per_minute'))
+            ->by('tenant:'.Tenant::currentId()));
+    }
+
+    /**
+     * Make `php artisan dev` process the application's queues.
+     */
+    protected function configureDevCommands(): void
+    {
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=readings,default', 'queue');
     }
 
     /**

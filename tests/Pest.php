@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Sensor;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -54,4 +56,14 @@ function actingAsTenantUser(User $user): TestCase
     Sanctum::actingAs($user);
 
     return test()->withHeader('X-Tenant-ID', (string) $user->tenant_id);
+}
+
+/**
+ * A sensor whose tenant sends readings with the given API key.
+ */
+function sensorWithApiKey(string $key = 'sk_test', string $sensorId = 'fridge-01'): Sensor
+{
+    return Sensor::factory()
+        ->for(Tenant::factory()->withSensorApiKey($key))
+        ->create(['external_id' => $sensorId]);
 }
