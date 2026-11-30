@@ -5,6 +5,7 @@ use App\Models\AlertRule;
 use App\Models\Sensor;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\DnsResolver;
 use App\Services\ReadingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -103,6 +104,18 @@ function alertTimes(AlertRule $rule): array
             $alert->ended_at === null ? null : $minute($alert->ended_at),
         ])
         ->all();
+}
+
+/**
+ * Resolve every host name to the given addresses, so tests never use the network.
+ *
+ * @param  list<string>  ...$answers  one list per lookup; the last repeats
+ */
+function fakeDns(array ...$answers): void
+{
+    $answers = $answers === [] ? [['93.184.215.14']] : $answers;
+
+    test()->mock(DnsResolver::class)->shouldReceive('addresses')->andReturnValues($answers);
 }
 
 /**

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AlertState;
+use App\Enums\WebhookEvent;
 use App\Models\Alert;
 use App\Models\AlertRule;
 use App\Models\SensorReading;
@@ -12,22 +13,25 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Every change to an alert goes through this class, so the rule's state always
- * matches its history. Callers hold the sensor's row lock.
+ * matches its history and each state change is announced once. Callers hold the
+ * sensor's row lock.
  */
 class AlertService
 {
+    public function __construct(private WebhookPublisher $webhooks) {}
+
     /**
-     * Record that a rule was broken for its full duration. An end time means a
-     * late reading revealed an episode that is already over.
+     * Record that a rule was broken for its full duration. A reading that ended
+     * the episode means a late reading revealed one that is already over.
      */
-    public function open(AlertRule $rule, CarbonImmutable $startedAt, SensorReading $trigger, ?CarbonImmutable $endedAt): Alert
+    public function open(AlertRule $rule, CarbonImmutable $startedAt, SensorReading $trigger, ?SensorReading $endedBy): Alert
     {
         $alert = $rule->alerts()->create([
             'sensor_id' => $rule->sensor_id,
-            'state' => $endedAt === null ? AlertState::Alerting : AlertState::Resolved,
+            'state' => $endedBy === null ? AlertState::Alerting : AlertState::Resolved,
             'started_at' => $startedAt,
             'triggered_at' => $trigger->recorded_at,
-            'ended_at' => $endedAt,
+            'ended_at' => $endedBy?->recorded_at,
             'trigger_value' => $trigger->value,
             'operator' => $rule->operator,
             'threshold' => $rule->threshold,
@@ -35,18 +39,29 @@ class AlertService
         ]);
 
         $this->syncRuleState($rule->id);
+        $this->announce(WebhookEvent::AlertTriggered, $alert, $alert->trigger_value, $alert->triggered_at);
+
+        if ($endedBy !== null) {
+            $this->announce(WebhookEvent::AlertResolved, $alert, $endedBy->value, $endedBy->recorded_at);
+        }
 
         return $alert;
     }
 
     /**
-     * End an alert. For one that is already resolved, this corrects its end time.
+     * End an alert. For one that is already resolved, this only corrects its end
+     * time. There is no value when a change to the rule ends it.
      */
-    public function end(Alert $alert, CarbonImmutable $endedAt): void
+    public function end(Alert $alert, CarbonImmutable $endedAt, ?float $value = null): void
     {
-        $alert->update(['state' => AlertState::Resolved, 'ended_at' => $endedAt]);
+        $wasOpen = $alert->state === AlertState::Alerting;
 
+        $alert->update(['state' => AlertState::Resolved, 'ended_at' => $endedAt]);
         $this->syncRuleState($alert->alert_rule_id);
+
+        if ($wasOpen) {
+            $this->announce(WebhookEvent::AlertResolved, $alert, $value, $endedAt);
+        }
     }
 
     /**
@@ -81,6 +96,21 @@ class AlertService
             ->latest('started_at')
             ->latest('id')
             ->paginate();
+    }
+
+    private function announce(WebhookEvent $event, Alert $alert, ?float $value, CarbonImmutable $occurredAt): void
+    {
+        $this->webhooks->publish($event, [
+            'sensor_id' => $alert->sensor->external_id,
+            'rule_id' => $alert->alert_rule_id,
+            'alert_id' => $alert->id,
+            'value' => $value,
+            'operator' => $alert->operator,
+            'threshold' => $alert->threshold,
+            'duration_minutes' => $alert->duration_minutes,
+            // Deliveries may arrive out of order; this says when it happened.
+            'occurred_at' => $occurredAt->toIso8601ZuluString(),
+        ]);
     }
 
     /**

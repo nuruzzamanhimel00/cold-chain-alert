@@ -8,11 +8,16 @@ use App\Http\Controllers\Api\SensorApiKeyController;
 use App\Http\Controllers\Api\SensorController;
 use App\Http\Controllers\Api\SensorReadingController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\WebhookDeliveryController;
+use App\Http\Controllers\Api\WebhookEndpointController;
+use App\Http\Controllers\Api\WebhookResendController;
 use App\Models\Alert;
 use App\Models\AlertRule;
 use App\Models\Sensor;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\WebhookDelivery;
+use App\Models\WebhookEndpoint;
 use Illuminate\Support\Facades\Route;
 
 Route::name('api.')->group(function () {
@@ -74,6 +79,27 @@ Route::name('api.')->group(function () {
             Route::get('alerts', [AlertController::class, 'index'])
                 ->can('viewAny', Alert::class)
                 ->name('alerts.index');
+
+            Route::controller(WebhookEndpointController::class)
+                ->prefix('webhook-endpoints')
+                ->name('webhook-endpoints.')
+                ->whereNumber('endpoint')
+                ->group(function () {
+                    Route::get('/', 'index')->can('viewAny', WebhookEndpoint::class)->name('index');
+                    Route::post('/', 'store')->can('create', WebhookEndpoint::class)->name('store');
+                    Route::get('{endpoint}', 'show')->can('view', 'endpoint')->name('show');
+                    Route::put('{endpoint}', 'update')->can('update', 'endpoint')->name('update');
+                    Route::delete('{endpoint}', 'destroy')->can('delete', 'endpoint')->name('destroy');
+                });
+
+            Route::get('webhook-deliveries', [WebhookDeliveryController::class, 'index'])
+                ->can('viewAny', WebhookDelivery::class)
+                ->name('webhook-deliveries.index');
+
+            Route::post('webhook-deliveries/{delivery}/resend', [WebhookResendController::class, 'store'])
+                ->can('resend', 'delivery')
+                ->whereNumber('delivery')
+                ->name('webhook-deliveries.resend');
 
             Route::post('tenant/sensor-api-key', [SensorApiKeyController::class, 'store'])
                 ->can('generateSensorApiKey', Tenant::class)

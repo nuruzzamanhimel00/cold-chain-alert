@@ -60,11 +60,14 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Make `php artisan dev` process the application's queues.
+     * Make `php artisan dev` process the queues and run the scheduler. Webhooks
+     * have their own worker, so slow endpoints never delay readings.
      */
     protected function configureDevCommands(): void
     {
         DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=readings,default', 'queue');
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=webhooks', 'webhooks');
+        DevCommands::artisan('schedule:work', 'scheduler');
     }
 
     /**

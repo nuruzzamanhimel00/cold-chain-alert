@@ -41,7 +41,7 @@ class AlertEvaluator
             if ($rule->isBrokenBy($reading->value)) {
                 $this->handleBadReading($sensor, $rule, $reading->recorded_at);
             } else {
-                $this->handleGoodReading($sensor, $rule, $reading->recorded_at);
+                $this->handleGoodReading($sensor, $rule, $reading);
             }
         }
     }
@@ -60,8 +60,9 @@ class AlertEvaluator
      * A good reading inside an alert's period splits that episode in two. The
      * alert stays with the side holding the reading that triggered it.
      */
-    private function handleGoodReading(Sensor $sensor, AlertRule $rule, CarbonImmutable $time): void
+    private function handleGoodReading(Sensor $sensor, AlertRule $rule, SensorReading $reading): void
     {
+        $time = $reading->recorded_at;
         $alert = $this->alertCovering($rule, $time);
 
         if ($alert === null) {
@@ -70,7 +71,7 @@ class AlertEvaluator
 
         if ($time->greaterThan($alert->triggered_at)) {
             // The usual case: the value is back within the limit.
-            $this->alertService->end($alert, $time);
+            $this->alertService->end($alert, $time, $reading->value);
             $otherSide = $this->readings($sensor, $rule)->where('recorded_at', '>', $time)->oldest('recorded_at');
         } else {
             // A late reading from before the trigger.
@@ -98,7 +99,8 @@ class AlertEvaluator
 
         // The good readings on both sides mark where the episode begins and ends.
         $before = $withinLimit()->where('recorded_at', '<', $time)->latest('recorded_at')->first()?->recorded_at;
-        $after = $withinLimit()->where('recorded_at', '>', $time)->oldest('recorded_at')->first()?->recorded_at;
+        $endedBy = $withinLimit()->where('recorded_at', '>', $time)->oldest('recorded_at')->first();
+        $after = $endedBy?->recorded_at;
 
         $episode = fn () => $this->readings($sensor, $rule)
             ->when($before, fn ($query) => $query->where('recorded_at', '>', $before))
@@ -124,7 +126,7 @@ class AlertEvaluator
             ->first();
 
         if ($trigger !== null) {
-            $this->alertService->open($rule, $startedAt, $trigger, $after);
+            $this->alertService->open($rule, $startedAt, $trigger, $endedBy);
         }
     }
 

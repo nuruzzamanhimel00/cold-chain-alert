@@ -48,7 +48,7 @@ export function useApi<TForm extends FormDataType<TForm>, TResponse>(
         });
     }
 
-    return { http, failure, send };
+    return { http, failure, send, clearFailure: () => setFailure(null) };
 }
 
 function errorMessage(body: string): string {

@@ -6,8 +6,8 @@
 | 2   | Users & role-based access control                 | Completed       | `feat(users): implement user management with roles`          |
 | 3   | Sensors & sensor API key                          | Completed       | `implement sensor management and API key`                    |
 | 4   | Reading ingestion & sensor status                 | Completed       | `feat(readings): add reading ingestion and sensor status`    |
-| 5   | Alert rules, alert engine & alert history         | Awaiting review | Not committed yet                                            |
-| 6   | Webhooks, delivery log, re-send & SSRF protection | Pending         |                                                              |
+| 5   | Alert rules, alert engine & alert history         | Completed       | `implement alert rules, evaluation engine, and history`      |
+| 6   | Webhooks, delivery log, re-send & SSRF protection | Awaiting review | Not committed yet                                            |
 | 7   | Offline sensor detection                          | Pending         |                                                              |
 | 8   | README, Postman collection & final verification   | Pending         |                                                              |
 
@@ -103,6 +103,46 @@ and production build passing. On MySQL: 240 shuffled and duplicated readings pro
 workers gave exactly the expected alerts. With 200,000 readings per sensor, one query was found
 to scan the whole table (about 0.9 s); naming its index brought it to about 1 ms. Pages checked
 in headless Chrome, including a 375px screen.
+
+## Module 6
+
+**Done:** owner-only webhook endpoints (URL, events, secret shown once, active switch),
+`alert.triggered` and `alert.resolved` recorded in the same transaction as the alert and sent from
+the `webhooks` queue, HMAC-SHA256 signature with `X-Signature`, `X-Event-Id` and `X-Timestamp`,
+5 second timeout, 5 retries with growing delays, a log of every attempt, manual re-send, SSRF
+protection, and a delivery log filtered by endpoint and status (API and pages).
+
+**Existing databases:** run `php artisan migrate`. Keep these running (`php artisan dev` starts
+them all): a worker for `readings,default`, a worker for `webhooks`, and `php artisan schedule:work`,
+which sends the retries.
+
+**How delivery works:**
+
+- The delivery row is the record of what must be sent. A queued job holds it through a lease; if
+  the job is lost, the scheduler queues it again.
+- One delivery per endpoint is queued or being sent at a time, so a slow endpoint holds one worker.
+- Delivery is at least once. Receivers use `X-Event-Id` to ignore repeats. Order is not
+  guaranteed; `data.occurred_at` says when the event happened.
+- Retries wait 30, 60, 120, 240 and 480 seconds (`WEBHOOK_BACKOFF_SECONDS`). A re-send starts a new
+  set of retries with the same event ID.
+- A switched off endpoint keeps its pending deliveries and receives them when switched on again.
+  Deleting an endpoint gives them up and keeps the log.
+
+**Security:** the URL is checked when saved and before every request, all resolved addresses must be
+public, the request is pinned to the checked addresses, and redirects and proxies are off. Private
+URLs are allowed only with `APP_ENV=local` and `WEBHOOK_ALLOW_PRIVATE_URLS=true`. Secrets are stored
+encrypted and returned only when an endpoint is created. Response bodies are not stored.
+
+**Limits:** the signature covers the body, as the assignment asks, not `X-Timestamp`. Many slow
+endpoints can still occupy many webhook workers; add workers as endpoints grow. Host names must be
+ASCII (punycode for international names).
+
+**Testing:** Pest suite passing, Pint, PHPStan (outside `config/`), TypeScript, `vp check` and
+production build passing. On MySQL with real workers, the scheduler and local receivers: signatures
+verified, retries and final failure as configured, redirects not followed, no event delivered twice,
+and another tenant's webhooks arrived while a slow endpoint was timing out. With 200,000 deliveries,
+the slowest log queries went from 360 ms to about 20 ms after naming indexes and dropping the total
+count. Pages checked in headless Chrome, including a 375px screen.
 
 ## Open issues
 
