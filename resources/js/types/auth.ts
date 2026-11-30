@@ -11,9 +11,8 @@ export type User = {
     email: string;
     role: UserRole;
     tenant_id: number;
-    tenant: Tenant;
 };
 
 export type Auth = {
-    user: User;
+    user: User & { tenant: Tenant };
 };

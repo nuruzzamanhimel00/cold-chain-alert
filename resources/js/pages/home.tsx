@@ -2,12 +2,12 @@ import { Head } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { useApi } from '@/hooks/use-api';
 import { me } from '@/routes/api';
-import type { User } from '@/types';
+import type { Auth } from '@/types';
 
 export default function Home() {
     const { http, failure, send } = useApi<
         Record<string, never>,
-        { data: User }
+        { data: Auth['user'] }
     >({});
 
     useEffect(() => {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\SessionController;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -12,5 +13,6 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::inertia('/', 'home')->name('home');
+    Route::inertia('users', 'users/index')->can('viewAny', User::class)->name('users');
     Route::post('logout', [SessionController::class, 'destroy'])->name('logout');
 });

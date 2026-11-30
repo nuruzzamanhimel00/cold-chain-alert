@@ -2,8 +2,8 @@
 
 | #   | Module                                            | Status          | Commit                                                       |
 | --- | ------------------------------------------------- | --------------- | ------------------------------------------------------------ |
-| 1   | Authentication & tenant foundation                | Awaiting review | `feat(auth): implement authentication and tenant foundation` |
-| 2   | Users & role-based access control                 | Pending         |                                                              |
+| 1   | Authentication & tenant foundation                | Completed       | `feat(auth): implement authentication and tenant foundation` |
+| 2   | Users & role-based access control                 | Awaiting review | `feat(users): implement user management with roles`          |
 | 3   | Sensors & sensor API key                          | Pending         |                                                              |
 | 4   | Reading ingestion & sensor status                 | Pending         |                                                              |
 | 5   | Alert rules, alert engine & alert history         | Pending         |                                                              |
@@ -22,6 +22,17 @@ login and API rate limits, safe 404 responses, demo seeder.
 
 **Testing:** Pest suite passing, Pint, TypeScript, `vp check` and production build passing.
 Login flow checked against MySQL over HTTP and in headless Chrome.
+
+## Module 2
+
+**Done:** owner-only user management (API and page) enforced by `UserPolicy`, tenant-scoped
+`{user}` binding (404 for another tenant), generic message for an email already in use,
+owners cannot delete themselves or change their own role, at least one owner always remains,
+deleting a user or changing their password revokes their API tokens.
+
+**Testing:** Pest suite passing, Pint, TypeScript, `vp check` and production build passing.
+Owner row locking checked on MySQL with two concurrent processes; session behaviour over
+HTTP; users page in headless Chrome, including a 375px screen.
 
 ## Open issues
 

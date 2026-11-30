@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /*
@@ -44,7 +46,12 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Authenticate as the user on the dashboard API, including their tenant header.
+ */
+function actingAsTenantUser(User $user): TestCase
 {
-    // ..
+    Sanctum::actingAs($user);
+
+    return test()->withHeader('X-Tenant-ID', (string) $user->tenant_id);
 }
