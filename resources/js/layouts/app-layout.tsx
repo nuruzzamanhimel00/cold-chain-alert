@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { home, logout, sensors, users } from '@/routes';
+import { alerts, home, logout, sensors, users } from '@/routes';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage();
@@ -10,6 +10,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     // Navigation only hides links; the API enforces the permissions.
     const links = [
         { label: 'Sensors', href: sensors.url() },
+        { label: 'Alerts', href: alerts.url() },
         ...(user.role === 'owner'
             ? [{ label: 'Users', href: users.url() }]
             : []),

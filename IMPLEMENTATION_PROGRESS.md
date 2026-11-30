@@ -5,8 +5,8 @@
 | 1   | Authentication & tenant foundation                | Completed       | `feat(auth): implement authentication and tenant foundation` |
 | 2   | Users & role-based access control                 | Completed       | `feat(users): implement user management with roles`          |
 | 3   | Sensors & sensor API key                          | Completed       | `implement sensor management and API key`                    |
-| 4   | Reading ingestion & sensor status                 | Awaiting review | Not committed yet                                            |
-| 5   | Alert rules, alert engine & alert history         | Pending         |                                                              |
+| 4   | Reading ingestion & sensor status                 | Completed       | `feat(readings): add reading ingestion and sensor status`    |
+| 5   | Alert rules, alert engine & alert history         | Awaiting review | Not committed yet                                            |
 | 6   | Webhooks, delivery log, re-send & SSRF protection | Pending         |                                                              |
 | 7   | Offline sensor detection                          | Pending         |                                                              |
 | 8   | README, Postman collection & final verification   | Pending         |                                                              |
@@ -69,6 +69,40 @@ production build passing. On MySQL: readings sent over HTTP, 200 concurrent read
 by 4 workers without duplicates or failures, and the first history page of a 200,000 reading
 sensor served by the sensor and time index in about 10 ms. Pages checked in headless Chrome,
 including a 375px screen.
+
+## Module 5
+
+**Done:** owner-only alert rules (`>` or `<`, threshold, duration, 0 = immediately), rule states
+OK, ALERTING and RESOLVED, an alert engine that runs in the same transaction as the reading
+under a sensor row lock, alert history with start, trigger and end time and trigger value, and a
+paginated history filtered by date range, sensor and state (API and pages). Webhooks are added
+in module 6.
+
+**Existing databases:** run `php artisan migrate` and restart the queue worker. Demo rules are
+added only by a fresh seed.
+
+**How late readings behave:**
+
+- Readings are placed by their timestamp. A late reading can move the start or end of an alert,
+  or reveal an episode that is already over, which is recorded as resolved.
+- A raised alert is never withdrawn. If a late reading shows that its episode was shorter than
+  the duration, the alert stays, and its trigger time and value stay as first recorded.
+
+**Decisions and trade-offs:**
+
+- A gap without readings counts towards the duration; silence is covered by offline detection.
+- Duration is checked when a reading arrives, not by a timer.
+- A new rule is evaluated from the next reading, and then sees the sensor's earlier readings.
+- Changing a rule's condition ends its open alert, and only later readings count for the new
+  condition. Deleting a rule or its sensor ends its open alert and keeps the history.
+- The date range filter applies to the time an alert started.
+
+**Testing:** Pest suite passing, including late readings in random arrival order; a temporary run
+of 1,500 random histories also passed. Pint, PHPStan (outside `config/`), TypeScript, `vp check`
+and production build passing. On MySQL: 240 shuffled and duplicated readings processed by 4
+workers gave exactly the expected alerts. With 200,000 readings per sensor, one query was found
+to scan the whole table (about 0.9 s); naming its index brought it to about 1 ms. Pages checked
+in headless Chrome, including a 375px screen.
 
 ## Open issues
 

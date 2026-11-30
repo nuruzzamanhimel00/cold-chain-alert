@@ -1,8 +1,12 @@
 <?php
 
+use App\Models\Alert;
+use App\Models\AlertRule;
 use App\Models\Sensor;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\ReadingService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -56,6 +60,49 @@ function actingAsTenantUser(User $user): TestCase
     Sanctum::actingAs($user);
 
     return test()->withHeader('X-Tenant-ID', (string) $user->tenant_id);
+}
+
+/**
+ * The test time that is the given number of minutes after 10:00.
+ */
+function atMinute(int $minute): CarbonImmutable
+{
+    return CarbonImmutable::parse('2026-11-26T10:00:00Z')->addMinutes($minute);
+}
+
+/**
+ * Process readings of a rule's sensor in the order given, as [minute => value].
+ *
+ * @param  array<int, int|float>  $readings
+ */
+function recordReadings(AlertRule $rule, array $readings): void
+{
+    Tenant::runAs($rule->tenant_id, function () use ($rule, $readings): void {
+        foreach ($readings as $minute => $value) {
+            app(ReadingService::class)->record($rule->sensor_id, $value, atMinute($minute));
+        }
+    });
+}
+
+/**
+ * A rule's alerts, oldest first, as [start, trigger, end] minutes after 10:00.
+ *
+ * @return list<array{int, int, int|null}>
+ */
+function alertTimes(AlertRule $rule): array
+{
+    $minute = fn (CarbonImmutable $time): int => (int) atMinute(0)->diffInMinutes($time);
+
+    return Alert::withoutGlobalScopes()
+        ->where('alert_rule_id', $rule->id)
+        ->orderBy('started_at')
+        ->get()
+        ->map(fn (Alert $alert) => [
+            $minute($alert->started_at),
+            $minute($alert->triggered_at),
+            $alert->ended_at === null ? null : $minute($alert->ended_at),
+        ])
+        ->all();
 }
 
 /**

@@ -14,6 +14,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::redirect('/', '/sensors')->name('home');
     Route::inertia('sensors', 'sensors/index')->name('sensors');
+    Route::inertia('alerts', 'alerts/index')->name('alerts');
     Route::inertia('users', 'users/index')->can('viewAny', User::class)->name('users');
     Route::post('logout', [SessionController::class, 'destroy'])->name('logout');
 });

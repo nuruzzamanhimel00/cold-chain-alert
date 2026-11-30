@@ -59,6 +59,12 @@ class Sensor extends Model
         return $this->hasMany(SensorReading::class);
     }
 
+    /** @return HasMany<AlertRule, $this> */
+    public function alertRules(): HasMany
+    {
+        return $this->hasMany(AlertRule::class);
+    }
+
     /**
      * A sensor is online while its newest reading is within its offline limit.
      */

@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Models\Sensor;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Sensor queries are limited to the current tenant by the model's global scope.
  */
 class SensorService
 {
+    public function __construct(private AlertRuleService $alertRuleService) {}
+
     /**
      * @return LengthAwarePaginator<int, Sensor>
      */
@@ -40,11 +43,18 @@ class SensorService
     }
 
     /**
-     * Soft delete, so the sensor's history stays available.
+     * Soft delete, so the sensor's history stays available. Its rules are
+     * retired and open alerts end.
      */
     public function delete(Sensor $sensor): void
     {
-        $sensor->delete();
+        DB::transaction(function () use ($sensor): void {
+            // The same lock reading processing takes.
+            Sensor::query()->lockForUpdate()->findOrFail($sensor->id);
+
+            $this->alertRuleService->deleteAllFor($sensor);
+            $sensor->delete();
+        }, attempts: 3);
     }
 
     /**

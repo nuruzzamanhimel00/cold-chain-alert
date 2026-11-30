@@ -14,8 +14,12 @@ export function useResourceList<T>(
     const removal = useApi<Record<string, never>, null>({});
     const [notice, setNotice] = useState<string | null>(null);
     const meta = list.http.response?.meta;
-    // Validation errors of a refused delete, such as removing the last owner.
-    const refusal = Object.values(removal.http.errors)[0] as string | undefined;
+    // Validation errors: invalid list filters, or a refused delete such as
+    // removing the last owner.
+    const refusal = Object.values({
+        ...list.http.errors,
+        ...removal.http.errors,
+    })[0] as string | undefined;
 
     function load(page = 1) {
         list.send(listRoute(page), (response) => {

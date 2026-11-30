@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/page-header';
 import { Pagination } from '@/components/pagination';
 import { ReadingsModal } from '@/components/readings-modal';
 import { RowActions } from '@/components/row-actions';
+import { RulesModal } from '@/components/rules-modal';
 import { SensorFormModal } from '@/components/sensor-form-modal';
 import { SensorStatus } from '@/components/sensor-status';
 import { useResourceList } from '@/hooks/use-resource-list';
@@ -24,6 +25,7 @@ export default function SensorsIndex() {
     // `null` creates a new sensor, `undefined` means the form is closed.
     const [editing, setEditing] = useState<Sensor | null>();
     const [viewing, setViewing] = useState<Sensor>();
+    const [rulesOf, setRulesOf] = useState<Sensor>();
     const [showingApiKey, setShowingApiKey] = useState(false);
 
     function openForm(sensor: Sensor | null) {
@@ -133,6 +135,15 @@ export default function SensorsIndex() {
                                 >
                                     Readings
                                 </Button>
+                                {canManage && (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        onClick={() => setRulesOf(sensor)}
+                                    >
+                                        Rules
+                                    </Button>
+                                )}
                             </RowActions>
                         </td>
                     </>
@@ -159,6 +170,12 @@ export default function SensorsIndex() {
                 <ReadingsModal
                     sensor={viewing}
                     onClose={() => setViewing(undefined)}
+                />
+            )}
+            {rulesOf && (
+                <RulesModal
+                    sensor={rulesOf}
+                    onClose={() => setRulesOf(undefined)}
                 />
             )}
             {showingApiKey && (

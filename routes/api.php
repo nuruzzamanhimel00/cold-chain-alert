@@ -1,11 +1,15 @@
 <?php
 
+use App\Http\Controllers\Api\AlertController;
+use App\Http\Controllers\Api\AlertRuleController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ReadingController;
 use App\Http\Controllers\Api\SensorApiKeyController;
 use App\Http\Controllers\Api\SensorController;
 use App\Http\Controllers\Api\SensorReadingController;
 use App\Http\Controllers\Api\UserController;
+use App\Models\Alert;
+use App\Models\AlertRule;
 use App\Models\Sensor;
 use App\Models\Tenant;
 use App\Models\User;
@@ -56,6 +60,20 @@ Route::name('api.')->group(function () {
                 ->can('view', 'sensor')
                 ->whereNumber('sensor')
                 ->name('sensors.readings.index');
+
+            Route::controller(AlertRuleController::class)
+                ->name('rules.')
+                ->whereNumber(['sensor', 'rule'])
+                ->group(function () {
+                    Route::get('sensors/{sensor}/rules', 'index')->can('viewAny', AlertRule::class)->name('index');
+                    Route::post('sensors/{sensor}/rules', 'store')->can('create', AlertRule::class)->name('store');
+                    Route::put('rules/{rule}', 'update')->can('update', 'rule')->name('update');
+                    Route::delete('rules/{rule}', 'destroy')->can('delete', 'rule')->name('destroy');
+                });
+
+            Route::get('alerts', [AlertController::class, 'index'])
+                ->can('viewAny', Alert::class)
+                ->name('alerts.index');
 
             Route::post('tenant/sensor-api-key', [SensorApiKeyController::class, 'store'])
                 ->can('generateSensorApiKey', Tenant::class)

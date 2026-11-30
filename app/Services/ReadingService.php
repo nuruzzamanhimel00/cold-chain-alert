@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ReadingService
 {
+    public function __construct(private AlertEvaluator $alertEvaluator) {}
+
     /**
      * Queue a validated reading, so the sensor gets its answer quickly.
      *
@@ -30,8 +32,8 @@ class ReadingService
     }
 
     /**
-     * Store a reading. Running this again for the same sensor and timestamp
-     * changes nothing.
+     * Store a reading and apply it to the alert rules, all or nothing. Running
+     * this again for the same sensor and timestamp changes nothing.
      */
     public function record(int $sensorId, float $value, CarbonImmutable $recordedAt): void
     {
@@ -45,13 +47,15 @@ class ReadingService
             }
 
             try {
-                $sensor->readings()->create(['value' => $value, 'recorded_at' => $recordedAt]);
+                // Rounded as the column stores it, so rules see the stored value.
+                $reading = $sensor->readings()->create(['value' => round($value, 3), 'recorded_at' => $recordedAt]);
             } catch (UniqueConstraintViolationException) {
                 // A duplicate reading: the first one wins.
                 return;
             }
 
-            $this->updateLatestReading($sensor, $value, $recordedAt);
+            $this->updateLatestReading($sensor, $reading);
+            $this->alertEvaluator->evaluate($sensor, $reading);
         }, attempts: 3);
     }
 
@@ -70,15 +74,15 @@ class ReadingService
      * Readings may arrive out of order, so only a newer timestamp replaces the
      * latest reading.
      */
-    private function updateLatestReading(Sensor $sensor, float $value, CarbonImmutable $recordedAt): void
+    private function updateLatestReading(Sensor $sensor, SensorReading $reading): void
     {
-        if ($sensor->last_reading_at?->greaterThan($recordedAt)) {
+        if ($sensor->last_reading_at?->greaterThan($reading->recorded_at)) {
             return;
         }
 
         $sensor->forceFill([
-            'last_reading_at' => $recordedAt,
-            'last_reading_value' => $value,
+            'last_reading_at' => $reading->recorded_at,
+            'last_reading_value' => $reading->value,
         ])->save();
     }
 }
