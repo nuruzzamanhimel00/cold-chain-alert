@@ -30,10 +30,14 @@ export function formatCountdown(seconds: number): string {
         : `${minutes}:${rest}`;
 }
 
-/** An API timestamp in the viewer's own language and time zone. */
+/**
+ * An API timestamp in the viewer's own language and time zone, always on a
+ * 12 hour clock with AM or PM.
+ */
 export function formatDateTime(timestamp: string): string {
     return new Date(timestamp).toLocaleString(undefined, {
         dateStyle: 'medium',
         timeStyle: 'medium',
+        hour12: true,
     });
 }

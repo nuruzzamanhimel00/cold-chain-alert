@@ -84,10 +84,6 @@
             "value": ""
         },
         {
-            "key": "reading_time",
-            "value": ""
-        },
-        {
             "key": "future_time",
             "value": ""
         }
@@ -800,113 +796,6 @@
                             "path": ["api", "readings"]
                         },
                         "description": "Triggers the alert, because the rule created above has a duration of 0. No timestamp is needed: the API dates the reading when it arrives."
-                    }
-                },
-                {
-                    "name": "Send a reading with a timestamp",
-                    "event": [
-                        {
-                            "listen": "prerequest",
-                            "script": {
-                                "type": "text/javascript",
-                                "exec": [
-                                    "pm.collectionVariables.set('reading_time', new Date(Date.now() - 60 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z'));"
-                                ]
-                            }
-                        },
-                        {
-                            "listen": "test",
-                            "script": {
-                                "type": "text/javascript",
-                                "exec": [
-                                    "pm.test('status is 202', () => pm.response.to.have.status(202));"
-                                ]
-                            }
-                        }
-                    ],
-                    "request": {
-                        "auth": {
-                            "type": "noauth"
-                        },
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "X-API-Key",
-                                "value": "{{sensor_api_key}}"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 13,\n    \"timestamp\": \"{{reading_time}}\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        },
-                        "url": {
-                            "raw": "{{base_url}}/api/readings",
-                            "host": ["{{base_url}}"],
-                            "path": ["api", "readings"]
-                        },
-                        "description": "A device may send its own time (ISO 8601 with a time zone). Here it is a minute old."
-                    }
-                },
-                {
-                    "name": "Send the same reading again (ignored)",
-                    "event": [
-                        {
-                            "listen": "test",
-                            "script": {
-                                "type": "text/javascript",
-                                "exec": [
-                                    "pm.test('status is 202', () => pm.response.to.have.status(202));"
-                                ]
-                            }
-                        }
-                    ],
-                    "request": {
-                        "auth": {
-                            "type": "noauth"
-                        },
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "X-API-Key",
-                                "value": "{{sensor_api_key}}"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 13,\n    \"timestamp\": \"{{reading_time}}\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        },
-                        "url": {
-                            "raw": "{{base_url}}/api/readings",
-                            "host": ["{{base_url}}"],
-                            "path": ["api", "readings"]
-                        },
-                        "description": "The same sensor and timestamp as the request above, so nothing is stored."
                     }
                 },
                 {

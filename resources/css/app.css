@@ -9,3 +9,33 @@
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 }
+
+/* Thin, light scrollbars for tables and dialogs. */
+@layer base {
+    ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        border-radius: 9999px;
+        background-color: var(--color-slate-300);
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--color-slate-400);
+    }
+
+    /* For browsers without those parts, such as Firefox. Setting these
+       elsewhere would override the styles above. */
+    @supports not selector(::-webkit-scrollbar) {
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--color-slate-300) transparent;
+        }
+    }
+}
