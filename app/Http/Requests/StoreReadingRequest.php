@@ -33,8 +33,9 @@ class StoreReadingRequest extends FormRequest
             ],
             // Limited to what the database column can hold.
             'value' => ['bail', 'required', 'numeric', 'between:-9999999,9999999'],
+            // Optional: a reading without one is dated when the API receives it.
             'timestamp' => [
-                'bail', 'required', 'string',
+                'bail', 'sometimes', 'required', 'string',
                 'regex:'.self::TIMESTAMP_PATTERN,
                 'date',
                 'after_or_equal:2000-01-01T00:00:00Z',

@@ -121,10 +121,11 @@ curl -X POST http://localhost:8000/api/login -H "Accept: application/json" \
 curl -X POST http://localhost:8000/api/tenant/sensor-api-key -H "Accept: application/json" \
   -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: $TENANT"
 
-# 3. Send a reading. Use the current time: more than 5 minutes ahead is rejected.
+# 3. Send a reading. Without a timestamp it gets the time the API received it.
+#    A device that sends one must not be more than 5 minutes ahead.
 curl -X POST http://localhost:8000/api/readings -H "Accept: application/json" \
   -H "X-API-Key: $SENSOR_KEY" -H "Content-Type: application/json" \
-  -d "{\"sensor_id\":\"fridge-01\",\"value\":9.2,\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}"
+  -d '{"sensor_id":"fridge-01","value":9.2}'
 
 # 4. Read the alert history.
 curl "http://localhost:8000/api/alerts?state=ALERTING&sensor_id=fridge-01" \
@@ -140,7 +141,7 @@ The `sensor_id` in readings and filters is the device ID, such as `fridge-01`.
 | ----------------------------------------------------------- | ------ | ----------------------------------------------------------------------- |
 | `POST /api/login`                                           | public | `email`, `password`                                                     |
 | `POST /api/logout`, `GET /api/me`                           | both   |                                                                         |
-| `POST /api/readings`                                        | sensor | `sensor_id`, `value`, `timestamp` (ISO 8601 with zone). Returns 202     |
+| `POST /api/readings`                                        | sensor | `sensor_id`, `value`, optional `timestamp` (ISO 8601). Returns 202      |
 | `GET /api/sensors`                                          | both   | Sensor status: latest reading and `online` / `offline`                  |
 | `GET /api/sensors/{sensor}`                                 | both   |                                                                         |
 | `POST /api/sensors`, `PUT`, `DELETE .../{sensor}`           | owner  | `sensor_id`, `name`, `location`, `unit`, `offline_after_minutes`        |
@@ -259,6 +260,11 @@ OK ──(broken for the full duration)──▶ ALERTING ──(a reading withi
 **Duplicates.** `(sensor_id, recorded_at)` is unique, and storing a reading, evaluating it and
 recording the webhooks happen in one transaction. A repeated reading or a retried job changes
 nothing; the first value wins.
+
+**Timestamps.** `timestamp` is ISO 8601 with a time zone, such as `2026-11-26T19:05:00Z`. When it
+is left out, the API dates the reading when the request arrives. Devices should send it: without
+it, a request repeated after a lost response is stored as a second reading, and a reading sent late
+is treated as new. Either way, only the first reading of a sensor in the same second is kept.
 
 **Out-of-order readings.** Rules are evaluated by the readings' timestamps. Arrival order does not
 decide where episodes start and end:

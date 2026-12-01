@@ -2,7 +2,7 @@
     "info": {
         "name": "Cold-Chain Alert Engine",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-        "description": "Run the folders from top to bottom (or use the Collection Runner). Requests save the tokens and IDs that later requests use.\n\nBefore running: seed the demo data (`php artisan db:seed`) and keep the workers running (`php artisan dev`).\nThe webhook requests use a local receiver: set WEBHOOK_ALLOW_PRIVATE_URLS=true in .env and see \"Receiving webhooks locally\" in the README, or change `webhook_url` to a public URL.\n\nReadings are processed in the queue, so alerts and deliveries appear a moment after the readings are sent. In the Collection Runner, set a delay of 3000 ms between requests."
+        "description": "Run the folders from top to bottom (or use the Collection Runner). Requests save the tokens and IDs that later requests use.\n\nBefore running: seed the demo data (`php artisan db:seed`) and keep the workers running (`php artisan dev`).\nThe webhook requests use a local receiver: set WEBHOOK_ALLOW_PRIVATE_URLS=true in .env and see \"Receiving webhooks locally\" in the README, or change `webhook_url` to a public URL.\n\nA reading's `timestamp` is optional; without it the API uses the time the request arrives. Readings are processed in the queue, so alerts and deliveries appear a moment after the readings are sent. In the Collection Runner, set a delay of 3000 ms between requests."
     },
     "auth": {
         "type": "bearer",
@@ -84,11 +84,7 @@
             "value": ""
         },
         {
-            "key": "bad_reading_time",
-            "value": ""
-        },
-        {
-            "key": "good_reading_time",
+            "key": "reading_time",
             "value": ""
         },
         {
@@ -761,11 +757,60 @@
                     "name": "Send reading above the limit",
                     "event": [
                         {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 202', () => pm.response.to.have.status(202));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-API-Key",
+                                "value": "{{sensor_api_key}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 13\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/readings",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "readings"]
+                        },
+                        "description": "Triggers the alert, because the rule created above has a duration of 0. No timestamp is needed: the API dates the reading when it arrives."
+                    }
+                },
+                {
+                    "name": "Send a reading with a timestamp",
+                    "event": [
+                        {
                             "listen": "prerequest",
                             "script": {
                                 "type": "text/javascript",
                                 "exec": [
-                                    "pm.collectionVariables.set('bad_reading_time', new Date(Date.now() - 60 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z'));"
+                                    "pm.collectionVariables.set('reading_time', new Date(Date.now() - 60 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z'));"
                                 ]
                             }
                         },
@@ -800,7 +845,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 9.4,\n    \"timestamp\": \"{{bad_reading_time}}\"\n}",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 13,\n    \"timestamp\": \"{{reading_time}}\"\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -812,7 +857,7 @@
                             "host": ["{{base_url}}"],
                             "path": ["api", "readings"]
                         },
-                        "description": "Triggers the alert."
+                        "description": "A device may send its own time (ISO 8601 with a time zone). Here it is a minute old."
                     }
                 },
                 {
@@ -849,7 +894,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 9.4,\n    \"timestamp\": \"{{bad_reading_time}}\"\n}",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 13,\n    \"timestamp\": \"{{reading_time}}\"\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -860,21 +905,13 @@
                             "raw": "{{base_url}}/api/readings",
                             "host": ["{{base_url}}"],
                             "path": ["api", "readings"]
-                        }
+                        },
+                        "description": "The same sensor and timestamp as the request above, so nothing is stored."
                     }
                 },
                 {
                     "name": "Send reading within the limit",
                     "event": [
-                        {
-                            "listen": "prerequest",
-                            "script": {
-                                "type": "text/javascript",
-                                "exec": [
-                                    "pm.collectionVariables.set('good_reading_time', new Date(Date.now() - 0 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z'));"
-                                ]
-                            }
-                        },
                         {
                             "listen": "test",
                             "script": {
@@ -906,7 +943,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 4.5,\n    \"timestamp\": \"{{good_reading_time}}\"\n}",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 4.5\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -918,7 +955,7 @@
                             "host": ["{{base_url}}"],
                             "path": ["api", "readings"]
                         },
-                        "description": "Resolves the alert."
+                        "description": "Resolves the alert. Send it at least a second after the first reading: two readings of one sensor in the same second count as one."
                     }
                 },
                 {
@@ -1616,7 +1653,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 5,\n    \"timestamp\": \"{{good_reading_time}}\"\n}",
+                            "raw": "{\n    \"sensor_id\": \"{{sensor_external_id}}\",\n    \"value\": 5\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"

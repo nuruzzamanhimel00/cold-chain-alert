@@ -20,6 +20,9 @@ class ReadingService
     /**
      * Queue a validated reading, so the sensor gets its answer quickly.
      *
+     * A reading without a timestamp is dated here, not in the job, so waiting in
+     * the queue or retrying cannot change its time.
+     *
      * @param  array<string, mixed>  $data
      */
     public function accept(array $data): void
@@ -27,7 +30,7 @@ class ReadingService
         ProcessReading::dispatch(
             Sensor::query()->where('external_id', $data['sensor_id'])->firstOrFail(['id'])->id,
             (float) $data['value'],
-            CarbonImmutable::parse($data['timestamp'])->utc()->startOfSecond(),
+            CarbonImmutable::parse($data['timestamp'] ?? now())->utc()->startOfSecond(),
         );
     }
 

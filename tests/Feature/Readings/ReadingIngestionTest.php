@@ -4,6 +4,7 @@ use App\Jobs\ProcessReading;
 use App\Models\Sensor;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
 
@@ -23,6 +24,15 @@ function sendReading(array $overrides = [], ?string $key = 'sk_test')
         route('api.readings.store'),
         readingPayload($overrides),
         $key === null ? [] : ['X-API-Key' => $key],
+    );
+}
+
+function sendReadingWithoutTimestamp()
+{
+    return test()->postJson(
+        route('api.readings.store'),
+        Arr::except(readingPayload(), 'timestamp'),
+        ['X-API-Key' => 'sk_test'],
     );
 }
 
@@ -58,6 +68,17 @@ describe('accepting', function () {
         'positive offset' => '2026-11-27T01:05:00+06:00',
         'negative offset' => '2026-11-26T14:05:00-05:00',
     ]);
+
+    it('dates a reading without a timestamp when the request arrives', function () {
+        $this->travelTo('2026-11-26T19:05:00.987Z');
+        sensorWithApiKey();
+
+        sendReadingWithoutTimestamp()->assertAccepted();
+        // Time spent waiting in the queue must not move the reading.
+        $this->travel(10)->minutes();
+
+        Queue::assertPushed(ProcessReading::class, fn (ProcessReading $job) => $job->recordedAt->format('Y-m-d H:i:s.u P') === '2026-11-26 19:05:00.000000 +00:00');
+    });
 });
 
 describe('sensor API key', function () {
@@ -145,12 +166,13 @@ describe('tenant isolation', function () {
 });
 
 describe('validation', function () {
-    it('requires a sensor ID, value and timestamp', function () {
+    it('requires only a sensor ID and value', function () {
         sensorWithApiKey();
 
         $this->postJson(route('api.readings.store'), [], ['X-API-Key' => 'sk_test'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['sensor_id', 'value', 'timestamp']);
+            ->assertJsonValidationErrors(['sensor_id', 'value'])
+            ->assertJsonMissingValidationErrors('timestamp');
     });
 
     it('rejects invalid input', function (string $field, mixed $value) {
@@ -167,6 +189,9 @@ describe('validation', function () {
         'value that is a boolean' => ['value', true],
         'value too large for storage' => ['value', 10000000],
         'value too small for storage' => ['value', -10000000],
+        // Sent but empty is a faulty device, not a request for the server time.
+        'null timestamp' => ['timestamp', null],
+        'empty timestamp' => ['timestamp', ''],
         'timestamp without a time zone' => ['timestamp', '2026-11-26T19:05:00'],
         'timestamp without a time' => ['timestamp', '2026-11-26'],
         'relative timestamp' => ['timestamp', 'yesterday'],

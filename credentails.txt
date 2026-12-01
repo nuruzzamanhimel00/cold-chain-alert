@@ -1,3 +1,6 @@
 Company	        Owner	               Staff
 Demo Pharmacy	owner@pharmacy.test	staff@pharmacy.test
 Demo Foods	owner@foods.test	staff@foods.test
+
+
+Login: owner@pharmacy.test / 12345678
