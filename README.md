@@ -6,7 +6,9 @@ and when a reading breaks a tenant's rule the system sends a signed webhook to t
 Laravel 13 (PHP 8.3), MySQL 8, Laravel Queues (database driver), Sanctum, and a small React
 dashboard (Inertia, TypeScript) that uses the same JSON API as any other client.
 
-- [Setup](#setup)
+- [Setup](#setup): [install](#install), [run](#run), [configure `.env`](#configure-env),
+  [first walkthrough](#first-walkthrough), [commands](#command-reference),
+  [troubleshooting](#troubleshooting)
 - [Using the API](#using-the-api)
 - [Architecture](#architecture)
 - [Multi-tenancy](#multi-tenancy)
@@ -19,44 +21,197 @@ dashboard (Inertia, TypeScript) that uses the same JSON API as any other client.
 
 ## Setup
 
-Requirements: PHP 8.3+, Composer 2, Node.js 22.18+ with npm, MySQL 8.
+### Requirements
+
+| Tool     | Version                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------- |
+| PHP      | 8.3+ with `pdo_mysql`, `pdo_sqlite` (tests), `mbstring`, `curl`, `openssl`, `fileinfo`, `zip` |
+| Composer | 2                                                                                             |
+| Node.js  | 22.18+ or 24.11+, with npm                                                                    |
+| MySQL    | 8, running before you install or start the app                                                |
+
+Check them with `php -v`, `php -m`, `composer --version`, `node -v` and `mysql --version`.
+
+### Install
+
+Do this once, from a terminal (on Windows: Laragon's terminal, Git Bash or PowerShell).
+
+1. Get the code and create `.env`. In Windows `cmd`, use `copy` instead of `cp`.
+
+    ```bash
+    git clone <repository-url> cold-chain-alert
+    cd cold-chain-alert
+    cp .env.example .env
+    ```
+
+2. Edit `.env`: set `DB_USERNAME`, `DB_PASSWORD` and `APP_URL` (see
+   [Configure `.env`](#configure-env)). Laragon's default MySQL user is `root` with an empty
+   password, which `.env.example` already has.
+
+3. Install dependencies, create the app key, run the migrations and build the frontend. This creates
+   the `cold_chain_alert` database if it does not exist and the database user may create it.
+
+    ```bash
+    composer setup
+    ```
+
+4. Add the demo companies, users, sensors and rules (does nothing in production).
+
+    ```bash
+    php artisan db:seed
+    ```
+
+> Run `composer setup` only for a new install. It creates a new `APP_KEY` every time, and webhook
+> secrets and mail passwords saved with the old key can then no longer be read. To update an
+> existing install, see [Updating](#updating).
+
+### Run
+
+Start MySQL, then start everything with one command:
 
 ```bash
-git clone <repository-url> cold-chain-alert
-cd cold-chain-alert
-cp .env.example .env          # then set DB_USERNAME and DB_PASSWORD
-composer setup                # dependencies, app key, migrations, frontend build
-php artisan db:seed           # demo data (does nothing in production)
-php artisan dev               # web server, queue workers, scheduler and Vite
+php artisan dev
 ```
 
-`composer setup` creates the `cold_chain_alert` database if it does not exist. Open
-<http://localhost:8000>.
+It runs these processes until you press `Ctrl+C` (`php artisan dev:list` shows them):
 
-If you serve the app another way (Nginx, Laragon, Valet), set `APP_URL` and run the background
-processes yourself. Nothing is processed without them.
+| Process            | Command it runs                            | Job                                        |
+| ------------------ | ------------------------------------------ | ------------------------------------------ |
+| `server`           | `php artisan serve`                        | Web app and API on <http://localhost:8000> |
+| `vite`             | `npm run dev`                              | Frontend assets with hot reload            |
+| `queue`            | queue worker for `readings,default`        | Stores readings, evaluates rules           |
+| `webhooks-1`, `-2` | queue workers for `webhooks`               | Send webhooks                              |
+| `mail-1`, `-2`     | queue workers for `mail`, `mail-reminders` | Send alert emails                          |
+| `scheduler`        | `php artisan schedule:work`                | Webhook retries and offline detection      |
+
+Open <http://localhost:8000> and sign in with a [demo account](#demo-accounts).
+
+**With Laragon** (or Valet), the site is also available on its local domain, such as
+<http://cold-chain-alert.test>. Set `APP_URL` to that address. `php artisan dev` still works: open
+the local domain instead of port 8000.
+
+**Without `php artisan dev`** (for example behind Nginx or Laragon with a built frontend), run
+`npm run build` after each frontend change and keep the background processes running yourself, each
+in its own terminal. Nothing is processed without them.
 
 ```bash
-php artisan queue:work --queue=readings,default   # stores readings, evaluates rules
-php artisan queue:work --queue=webhooks           # sends webhooks; run two or more
+php artisan queue:work --queue=readings,default      # stores readings, evaluates rules
+php artisan queue:work --queue=webhooks              # sends webhooks; run two or more
 php artisan queue:work --queue=mail,mail-reminders   # sends alert emails
-php artisan schedule:work                         # webhook retries and offline detection
+php artisan schedule:work                            # webhook retries and offline detection
 ```
 
-Restart the workers and the scheduler after changing code or `.env`.
+Add `php artisan serve` if no web server serves the app. `queue:work` and `schedule:work` keep the
+code and settings they started with: restart them after changing code or `.env`.
+
+### Configure `.env`
+
+`.env.example` works for local development once the database settings are right. The settings you
+are most likely to change:
+
+| Setting                      | Default                        | Meaning                                                                                              |
+| ---------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                    | `local`                        | `production` on a server. The two `*_ALLOW_PRIVATE_*` settings work only with `local`                |
+| `APP_DEBUG`                  | `false`                        | `true` shows stack traces in errors. Never in production                                             |
+| `APP_URL`                    | `http://cold-chain-alert.test` | The address you open, such as `http://localhost:8000`. Links in emails use it                        |
+| `APP_KEY`                    | empty                          | Filled by `composer setup` (or `php artisan key:generate`). Encrypts secrets: keep it and back it up |
+| `DB_HOST`, `DB_PORT`         | `127.0.0.1`, `3306`            | MySQL server                                                                                         |
+| `DB_DATABASE`                | `cold_chain_alert`             | Database name                                                                                        |
+| `DB_USERNAME`, `DB_PASSWORD` | `root`, empty                  | MySQL account                                                                                        |
+| `QUEUE_CONNECTION`           | `database`                     | Keep a real queue; `sync` would do the background work inside the request                            |
+| `READINGS_PER_MINUTE`        | `600`                          | Readings one company's sensors may send per minute                                                   |
+| `WEBHOOK_BACKOFF_SECONDS`    | `30,60,120,240,480`            | Waits between webhook retries                                                                        |
+| `WEBHOOK_ALLOW_PRIVATE_URLS` | `false`                        | `true` allows webhook URLs on localhost and private networks                                         |
+| `MAIL_MAILER`                | `log`                          | `log` writes emails to `storage/logs`; `smtp` sends them using the `MAIL_*` settings                 |
+| `MAIL_ALLOW_PRIVATE_HOSTS`   | `false`                        | `true` allows a company's own mail server to be on localhost, on any port and without TLS            |
+| `SANCTUM_STATEFUL_DOMAINS`   | not set                        | Only if the pages are served from another host than the API; setting it replaces the default list    |
+
+After changing `.env`, restart `php artisan dev` (or the workers and the scheduler). If you have
+cached the configuration, run `php artisan config:clear` first.
+
+To send real email from the application's mail server:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_SCHEME=null                 # null for port 587 (STARTTLS), smtps for port 465
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your-user
+MAIL_PASSWORD=your-password
+MAIL_FROM_ADDRESS="alerts@example.com"
+```
+
+A company can instead set its own server on the Settings page; see [Alert emails](#alert-emails).
 
 ### Demo accounts
 
-All use the password `12345678`. To create the owner and staff accounts again, or to reset their
-password and role, run `php artisan db:seed --class=UserSeeder`.
+`php artisan db:seed` creates these accounts. **The password for every account is `12345678`.**
 
-| Company       | Owner                 | Staff                 | Sensor       | Rule             |
-| ------------- | --------------------- | --------------------- | ------------ | ---------------- |
-| Demo Pharmacy | `owner@pharmacy.test` | `staff@pharmacy.test` | `fridge-01`  | > 8 for 10 min   |
-| Demo Foods    | `owner@foods.test`    | `staff@foods.test`    | `freezer-01` | > -15 for 10 min |
+| Company       | Role  | Email                 | Password   |
+| ------------- | ----- | --------------------- | ---------- |
+| Demo Pharmacy | Owner | `owner@pharmacy.test` | `12345678` |
+| Demo Pharmacy | Staff | `staff@pharmacy.test` | `12345678` |
+| Demo Foods    | Owner | `owner@foods.test`    | `12345678` |
+| Demo Foods    | Staff | `staff@foods.test`    | `12345678` |
+
+To create the accounts again, or to reset their password and role, run
+`php artisan db:seed --class=UserSeeder`. These accounts are for development only and are not seeded
+in production.
+
+Each demo company also has one sensor with one alert rule:
+
+| Company       | Sensor       | Rule             |
+| ------------- | ------------ | ---------------- |
+| Demo Pharmacy | `fridge-01`  | > 8 for 10 min   |
+| Demo Foods    | `freezer-01` | > -15 for 10 min |
 
 Sensors need an API key: sign in as an owner and press **API key** on the Sensors page (or call
 `POST /api/tenant/sensor-api-key`). It is shown once.
+
+### Using the dashboard
+
+| Page               | Access | What you do there                                                         |
+| ------------------ | ------ | ------------------------------------------------------------------------- |
+| Sensors            | both   | Status and readings; owners add and edit sensors, rules and the API key   |
+| Alerts             | both   | Alert history, filtered by date, sensor and state                         |
+| Webhook deliveries | both   | Status and log of every webhook; owners can re-send                       |
+| Webhook endpoints  | owner  | Where webhooks go, which events, and the secret                           |
+| Users              | owner  | Owner and staff accounts                                                  |
+| Settings           | owner  | Company name, contact email, time zone, mail server and alert email rules |
+
+### First walkthrough
+
+From an empty install to an alert, in a few minutes. Keep `php artisan dev` running.
+
+1. Sign in as `owner@pharmacy.test` with the password `12345678`.
+2. Optional: start the [local webhook receiver](#receiving-webhooks-locally) and add its endpoint,
+   so you can see the webhooks arrive. Only events that happen afterwards are sent to it.
+3. On **Sensors**, press **API key**, then **Generate new key**, and copy it.
+4. Press **Rules** on `fridge-01`, edit the rule, set **For how many minutes** to `0` and save, so
+   it alerts immediately.
+5. Send a reading above the limit of 8. Git Bash, macOS or Linux:
+
+    ```bash
+    curl -X POST http://localhost:8000/api/readings -H "Accept: application/json" \
+      -H "X-API-Key: PASTE_THE_KEY" -H "Content-Type: application/json" \
+      -d '{"sensor_id":"fridge-01","value":9.2}'
+    ```
+
+    PowerShell:
+
+    ```powershell
+    Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/readings" `
+      -Headers @{ "X-API-Key" = "PASTE_THE_KEY"; "Accept" = "application/json" } `
+      -ContentType "application/json" -Body '{"sensor_id":"fridge-01","value":9.2}'
+    ```
+
+6. After a few seconds, open or reload **Alerts**: it shows an `ALERTING` entry. **Webhook
+   deliveries** shows `alert.triggered` (if you added an endpoint) and the email appears in
+   `storage/logs/laravel.log` (with `MAIL_MAILER=log`).
+7. Send the same request with a value of `4`. The alert becomes `RESOLVED`.
+
+If you send nothing for the sensor's **Offline after** time, it shows as offline and a
+`sensor.offline` event follows. This also happens to demo sensors that never sent a reading.
 
 ### Receiving webhooks locally
 
@@ -81,8 +236,82 @@ file_put_contents('php://stderr', ($valid ? 'signature OK ' : 'signature BAD ').
 http_response_code($valid ? 200 : 401);
 ```
 
-Run `php -S 127.0.0.1:9099 receiver.php`, then add the endpoint `http://127.0.0.1:9099/hook` with
-that secret on the Webhook endpoints page. Stop the receiver to watch retries in the delivery log.
+In the folder with that file, run this in its own terminal and leave it open:
+
+```bash
+php -S 127.0.0.1:9099 receiver.php
+```
+
+Then add the endpoint `http://127.0.0.1:9099/hook` with that secret on the Webhook endpoints page.
+Each webhook is printed in the terminal. Stop the receiver to watch retries in the delivery log.
+
+| Delivery status | Meaning                                                                     |
+| --------------- | --------------------------------------------------------------------------- |
+| Pending         | Not delivered yet: waiting for its turn, being sent, or waiting for a retry |
+| Delivered       | The endpoint answered with a 2xx status                                     |
+| Failed          | Every attempt failed (6 by default), or the endpoint was deleted            |
+
+### Command reference
+
+| Command                                  | What it does                                             |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `php artisan dev`                        | Starts all development processes                         |
+| `php artisan dev:list`                   | Lists those processes                                    |
+| `php artisan serve`                      | Starts only the web server                               |
+| `npm run dev`                            | Starts only Vite                                         |
+| `npm run build`                          | Builds the frontend for use without Vite                 |
+| `php artisan migrate`                    | Applies new database migrations                          |
+| `php artisan migrate:status`             | Shows which migrations have run                          |
+| `php artisan db:seed`                    | Adds missing demo data and resets the demo passwords     |
+| `php artisan db:seed --class=UserSeeder` | Only creates or resets the demo accounts                 |
+| `php artisan migrate:fresh --seed`       | **Deletes all data** and starts again with the demo data |
+| `php artisan schedule:list`              | Lists the scheduled tasks                                |
+| `php artisan webhooks:dispatch`          | Queues the webhook deliveries that are due, once         |
+| `php artisan sensors:detect-offline`     | Looks for offline sensors, once                          |
+| `php artisan queue:failed`               | Lists jobs that failed                                   |
+| `php artisan queue:retry all`            | Queues the failed jobs again                             |
+| `php artisan queue:restart`              | Tells running workers to stop after their current job    |
+| `php artisan config:clear`               | Removes cached configuration                             |
+| `php artisan test`                       | Runs the tests                                           |
+| `composer ci:check`                      | Runs every check (see [Tests](#tests))                   |
+| `composer lint`                          | Formats the PHP code                                     |
+| `npm run check:fix`                      | Formats and fixes the frontend files                     |
+
+### Updating
+
+For an existing install, after pulling new code:
+
+```bash
+composer install
+npm install
+php artisan migrate
+npm run build
+```
+
+Then restart `php artisan dev`, or the workers and the scheduler.
+
+### Troubleshooting
+
+| Problem                                            | What to do                                                                                         |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Connection refused` or `SQLSTATE[HY000] [2002]`   | Start MySQL; check `DB_HOST` and `DB_PORT`                                                         |
+| `Access denied for user`                           | Check `DB_USERNAME` and `DB_PASSWORD`                                                              |
+| `No application encryption key`                    | `APP_KEY` is empty: run `php artisan key:generate`                                                 |
+| `Unable to locate file in Vite manifest`           | Run `npm run dev` or `npm run build`                                                               |
+| Vite or the build fails to start                   | Check `node -v` against [Requirements](#requirements)                                              |
+| Blank page after Vite was stopped                  | Delete `public/hot`, then run `npm run build` or `npm run dev`                                     |
+| Port 8000 is busy                                  | `php artisan serve` takes the next free port; use the address printed in the terminal              |
+| Reading returns 202, but nothing changes           | The `readings,default` worker is not running                                                       |
+| Reading returns 401                                | The sensor API key is wrong or was replaced                                                        |
+| `This sensor ID is not registered.`                | Use a sensor ID of the company that owns the API key                                               |
+| 429 Too Many Requests                              | A rate limit was reached; wait a minute (see [Security](#security))                                |
+| Deliveries stay Pending                            | Run the `webhooks` worker and the scheduler, or wait for the next retry time                       |
+| `No response: the connection failed or timed out.` | The receiving server is not running or took more than 5 seconds                                    |
+| A localhost webhook URL is refused                 | Set `APP_ENV=local` and `WEBHOOK_ALLOW_PRIVATE_URLS=true`, then restart                            |
+| No offline events                                  | The scheduler is not running                                                                       |
+| No alert emails                                    | Run the mail worker; check the recipients on the Settings page; with `log`, look in `storage/logs` |
+
+Errors are written to `storage/logs/laravel.log`.
 
 ### Tests
 
@@ -105,7 +334,8 @@ passwords are encrypted with it. Monitor the workers and the `failed_jobs` table
 
 Import [`postman_collection.json`](postman_collection.json) into Postman. Run **Login as owner**
 first; the following requests reuse the token and the IDs. The webhook requests expect the local
-receiver above.
+receiver above. The collection variable `base_url` is `http://localhost:8000`; change it if you use
+another address, as also in the examples below.
 
 | Client    | Headers                                                     |
 | --------- | ----------------------------------------------------------- |
