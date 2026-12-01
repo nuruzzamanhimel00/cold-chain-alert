@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AlertState;
 use App\Models\Alert;
 use App\Models\AlertRule;
 use App\Models\Sensor;
@@ -44,6 +45,32 @@ class AlertEvaluator
                 $this->handleGoodReading($sensor, $rule, $reading);
             }
         }
+    }
+
+    /**
+     * Since when the newest readings have been breaking a rule that has not
+     * alerted for them. Null when there is no such run.
+     */
+    public function pendingSince(Sensor $sensor, AlertRule $rule): ?CarbonImmutable
+    {
+        $latest = $sensor->last_reading_at;
+        $value = $sensor->last_reading_value;
+
+        // Decided from the loaded models, so most rules need no query.
+        if ($rule->state === AlertState::Alerting || $latest === null || $value === null
+            || ! $rule->appliesAt($latest) || ! $rule->isBrokenBy($value)) {
+            return null;
+        }
+
+        $lastGood = $this->readings($sensor, $rule)
+            ->where('value', $rule->operator->withinLimitComparison(), $rule->threshold)
+            ->latest('recorded_at')
+            ->first()?->recorded_at;
+
+        return $this->readings($sensor, $rule)
+            ->when($lastGood, fn ($query) => $query->where('recorded_at', '>', $lastGood))
+            ->oldest('recorded_at')
+            ->first()?->recorded_at;
     }
 
     private function handleBadReading(Sensor $sensor, AlertRule $rule, CarbonImmutable $time): void

@@ -159,6 +159,11 @@ The `sensor_id` in readings and filters is the device ID, such as `fridge-01`.
 `from` and `to` filter on the time an alert started. A `to` date without a time includes that
 whole day (UTC).
 
+For owners, `GET /api/sensors` also lists each sensor's `alert_rules` with `seconds_until_alert`:
+how long until a further breaking reading raises the alert, or `null` when none is pending. The
+Sensors page counts it down and reloads every 5 seconds. The countdown does not raise an alert
+itself; a reading does.
+
 ### Responses
 
 - One record: `{"data": {...}}`. Lists: `{"data": [...], "links": {...}, "meta": {...}}`, 15 per

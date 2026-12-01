@@ -1,5 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiKeyModal } from '@/components/api-key-modal';
 import { Button } from '@/components/button';
 import { DataTable } from '@/components/data-table';
@@ -9,12 +9,15 @@ import { Pagination } from '@/components/pagination';
 import { ReadingsModal } from '@/components/readings-modal';
 import { RowActions } from '@/components/row-actions';
 import { RulesModal } from '@/components/rules-modal';
+import { SensorAlerts } from '@/components/sensor-alerts';
 import { SensorFormModal } from '@/components/sensor-form-modal';
 import { SensorStatus } from '@/components/sensor-status';
 import { useResourceList } from '@/hooks/use-resource-list';
 import { formatDateTime } from '@/lib/utils';
 import { destroy, index } from '@/routes/api/sensors';
 import type { Sensor } from '@/types';
+
+const REFRESH_MILLISECONDS = 5000;
 
 export default function SensorsIndex() {
     const { auth } = usePage().props;
@@ -27,6 +30,22 @@ export default function SensorsIndex() {
     const [viewing, setViewing] = useState<Sensor>();
     const [rulesOf, setRulesOf] = useState<Sensor>();
     const [showingApiKey, setShowingApiKey] = useState(false);
+
+    // New readings change the status, the countdown and the alert state. A
+    // failed request stops the refresh, so an error is never repeated.
+    useEffect(() => {
+        if (sensors.loading || sensors.error) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            if (!document.hidden) {
+                sensors.load(sensors.meta?.current_page);
+            }
+        }, REFRESH_MILLISECONDS);
+
+        return () => window.clearInterval(timer);
+    }, [sensors.loading, sensors.error]);
 
     function openForm(sensor: Sensor | null) {
         sensors.clearNotice();
@@ -75,6 +94,7 @@ export default function SensorsIndex() {
                     'Status',
                     'Latest reading',
                     'Offline after',
+                    ...(canManage ? ['Alert'] : []),
                 ]}
                 items={sensors.items}
                 emptyMessage="No sensors yet."
@@ -110,6 +130,14 @@ export default function SensorsIndex() {
                         <td className="whitespace-nowrap">
                             {sensor.offline_after_minutes} min
                         </td>
+                        {canManage && (
+                            <td>
+                                <SensorAlerts
+                                    rules={sensor.alert_rules ?? []}
+                                    unit={sensor.unit}
+                                />
+                            </td>
+                        )}
                         <td>
                             <RowActions
                                 onEdit={

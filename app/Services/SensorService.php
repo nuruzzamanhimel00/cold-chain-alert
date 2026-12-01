@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Sensor;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -11,17 +13,32 @@ use Illuminate\Support\Facades\DB;
  */
 class SensorService
 {
-    public function __construct(private AlertRuleService $alertRuleService) {}
+    public function __construct(
+        private AlertRuleService $alertRuleService,
+        private AlertEvaluator $alertEvaluator,
+    ) {}
 
     /**
+     * @param  bool  $withRules  also load each sensor's rules and how soon they may alert
      * @return LengthAwarePaginator<int, Sensor>
      */
-    public function paginate(): LengthAwarePaginator
+    public function paginate(bool $withRules = false): LengthAwarePaginator
     {
-        return Sensor::query()
+        $sensors = Sensor::query()
+            ->when($withRules, fn (Builder $query) => $query->with([
+                'alertRules' => fn (Relation $rules) => $rules->orderBy('id'),
+            ]))
             ->orderBy('name')
             ->orderBy('id')
             ->paginate();
+
+        if ($withRules) {
+            foreach ($sensors->items() as $sensor) {
+                $this->countDown($sensor);
+            }
+        }
+
+        return $sensors;
     }
 
     /**
@@ -55,6 +72,21 @@ class SensorService
             $this->alertRuleService->deleteAllFor($sensor);
             $sensor->delete();
         }, attempts: 3);
+    }
+
+    /**
+     * Tell each rule how long until it may alert, while readings are breaking it.
+     */
+    private function countDown(Sensor $sensor): void
+    {
+        foreach ($sensor->alertRules as $rule) {
+            $since = $this->alertEvaluator->pendingSince($sensor, $rule);
+
+            if ($since !== null) {
+                $remaining = now()->diffInSeconds($since->addMinutes($rule->duration_minutes));
+                $rule->secondsUntilAlert = max(0, (int) ceil($remaining));
+            }
+        }
     }
 
     /**

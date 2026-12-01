@@ -19,6 +19,17 @@ export function describeCondition(
         : `${limit} for ${duration_minutes} min`;
 }
 
+/** Seconds as a countdown, such as "2:05" or "1:00:00". */
+export function formatCountdown(seconds: number): string {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const rest = String(seconds % 60).padStart(2, '0');
+
+    return hours > 0
+        ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}`
+        : `${minutes}:${rest}`;
+}
+
 /** An API timestamp in the viewer's own language and time zone. */
 export function formatDateTime(timestamp: string): string {
     return new Date(timestamp).toLocaleString(undefined, {

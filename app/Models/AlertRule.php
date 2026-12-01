@@ -33,6 +33,12 @@ class AlertRule extends Model
     /** @use HasFactory<AlertRuleFactory> */
     use BelongsToTenant, HasFactory, SoftDeletes;
 
+    /**
+     * Seconds until a further breaking reading raises the alert, or null while
+     * none is pending. Filled for the sensor list; not stored.
+     */
+    public ?int $secondsUntilAlert = null;
+
     /** @var array<string, mixed> */
     protected $attributes = [
         'state' => AlertState::Ok->value,

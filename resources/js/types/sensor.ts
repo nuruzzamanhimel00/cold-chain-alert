@@ -1,3 +1,10 @@
+import type { AlertRule } from './alert';
+
+export type SensorAlertRule = AlertRule & {
+    /** Set while readings break the rule and the alert is not yet raised. */
+    seconds_until_alert: number | null;
+};
+
 export type Reading = {
     id: number;
     value: number;
@@ -15,4 +22,6 @@ export type Sensor = {
     offline_after_minutes: number;
     status: 'online' | 'offline';
     latest_reading: Pick<Reading, 'value' | 'recorded_at'> | null;
+    /** Only in the sensor list of an owner. */
+    alert_rules?: SensorAlertRule[];
 };

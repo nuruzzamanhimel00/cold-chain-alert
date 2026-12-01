@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\AlertRule;
 use App\Models\Sensor;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -28,6 +29,12 @@ class SensorResource extends JsonResource
                 'value' => $this->last_reading_value,
                 'recorded_at' => $this->last_reading_at->toIso8601ZuluString(),
             ],
+            'alert_rules' => $this->whenLoaded('alertRules', fn () => $this->alertRules->map(
+                fn (AlertRule $rule) => [
+                    ...AlertRuleResource::make($rule)->resolve($request),
+                    'seconds_until_alert' => $rule->secondsUntilAlert,
+                ],
+            )),
         ];
     }
 }
