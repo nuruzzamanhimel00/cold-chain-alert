@@ -13,4 +13,9 @@ class TenantPolicy
     {
         return $user->isOwner();
     }
+
+    public function manageSettings(User $user): bool
+    {
+        return $user->isOwner();
+    }
 }

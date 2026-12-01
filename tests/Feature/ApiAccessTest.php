@@ -48,6 +48,13 @@ function dashboardRoutes(): array
         ['api.webhook-deliveries.index', 'get', true, null],
         ['api.webhook-deliveries.resend', 'post', false, 'delivery'],
         ['api.sensor-api-key.store', 'post', false, null],
+        ['api.settings.general.show', 'get', false, null],
+        ['api.settings.general.update', 'put', false, null],
+        ['api.settings.mail.show', 'get', false, null],
+        ['api.settings.mail.update', 'put', false, null],
+        ['api.settings.mail.test', 'post', false, null],
+        ['api.settings.alert-emails.show', 'get', false, null],
+        ['api.settings.alert-emails.update', 'put', false, null],
     ])->keyBy(0)->all();
 }
 

@@ -53,13 +53,36 @@ class WebhookUrlGuard
             return [];
         }
 
-        $address = trim($host, '[]');
+        $addresses = $this->checkHost($host);
 
         // A literal address needs no DNS lookup and cannot change later.
+        if (filter_var(trim($host, '[]'), FILTER_VALIDATE_IP)) {
+            return [];
+        }
+
+        $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
+        $pinned = array_map(fn (string $ip) => str_contains($ip, ':') ? "[{$ip}]" : $ip, $addresses);
+
+        return ["{$host}:{$port}:".implode(',', $pinned)];
+    }
+
+    /**
+     * Check that a host name or IP address leads only to public addresses, and
+     * return them. Callers connect to one of these, not to the name.
+     *
+     * @return non-empty-list<string>
+     *
+     * @throws UnsafeWebhookUrl
+     */
+    public function checkHost(string $host): array
+    {
+        $host = strtolower($host);
+        $address = trim($host, '[]');
+
         if (filter_var($address, FILTER_VALIDATE_IP)) {
             $this->ensurePublic($address);
 
-            return [];
+            return [$address];
         }
 
         // Rejects non-ASCII names, a trailing dot (which could miss the pinned
@@ -80,10 +103,7 @@ class WebhookUrlGuard
             $this->ensurePublic($resolved);
         }
 
-        $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
-        $pinned = array_map(fn (string $ip) => str_contains($ip, ':') ? "[{$ip}]" : $ip, $addresses);
-
-        return ["{$host}:{$port}:".implode(',', $pinned)];
+        return $addresses;
     }
 
     private function privateUrlsAllowed(): bool

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Http\Resources\UserResource;
+use App\Services\GeneralSettingService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -16,6 +17,8 @@ class HandleInertiaRequests extends Middleware
      * @var string
      */
     protected $rootView = 'app';
+
+    public function __construct(private GeneralSettingService $settingService) {}
 
     /**
      * Determines the current asset version.
@@ -44,6 +47,9 @@ class HandleInertiaRequests extends Middleware
                     ? UserResource::make($request->user()->loadMissing('tenant'))->resolve()
                     : null,
             ],
+            'company' => fn () => $request->user()
+                ? $this->settingService->company($request->user())
+                : null,
         ];
     }
 }

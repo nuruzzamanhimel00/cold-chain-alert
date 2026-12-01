@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { Company } from '@/types/settings';
 
 declare module 'react' {
     interface InputHTMLAttributes<T> {
@@ -11,6 +12,8 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
+            /** Null only for guests. */
+            company: Company;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

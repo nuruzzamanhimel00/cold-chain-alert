@@ -10,8 +10,8 @@ import { Pagination } from '@/components/pagination';
 import { RowActions } from '@/components/row-actions';
 import { SelectField } from '@/components/select-field';
 import { useApi } from '@/hooks/use-api';
+import { useDateTime } from '@/hooks/use-date-time';
 import { useResourceList } from '@/hooks/use-resource-list';
-import { formatDateTime } from '@/lib/utils';
 import { index, resend } from '@/routes/api/webhook-deliveries';
 import type { Delivery } from '@/types';
 
@@ -22,6 +22,7 @@ type Filters = {
 
 export default function DeliveriesIndex() {
     const { auth } = usePage().props;
+    const formatDateTime = useDateTime();
     const [filters, setFilters] = useState<Filters>({ status: '' });
     // Read when a page is loaded, so it must change before loading.
     const applied = useRef(filters);

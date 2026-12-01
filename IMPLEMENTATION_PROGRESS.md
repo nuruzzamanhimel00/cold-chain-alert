@@ -191,6 +191,33 @@ Pest). On Windows, in a clean copy with a temporary MySQL database: `composer se
 receiver stopped and then delivery, and one `sensor.offline` event. The changed CI workflow has not
 run on GitHub.
 
+## Settings and alert email (after the MVP)
+
+| Module | Scope                                 | Status          |
+| ------ | ------------------------------------- | --------------- |
+| A      | Sidebar navigation and new login page | Completed       |
+| B      | General settings (name, timezone)     | Completed       |
+| C      | Mail settings and test email          | Awaiting review |
+| D      | Alert emails to the company's users   | Awaiting review |
+
+**Module A:** frontend only. The navigation moved to a sidebar, which becomes a drawer on small
+screens. The login page has a new layout and can show the password. Tables use tighter spacing.
+Checked in headless Chrome against a temporary MySQL database: both roles, phone and desktop
+widths, no browser errors.
+
+**Module B:** a `general_settings` table (one row per company, new migration), the Settings page
+for owners with name, contact email and time zone (default `Asia/Dhaka`), the name in the
+navigation, and times and alert history filters in that time zone. A logo upload was built and then
+removed on request.
+
+**Module C:** a `mail_settings` table, a Mail tab with each company's own SMTP server (public
+addresses only, TLS required, password encrypted) and a test email. The Settings page got a list of
+tabs: General, Contact, Mail, Alert emails.
+
+**Module D:** alert emails when an alert starts, for further bad readings (with an optional minimum
+time between them) and once when it ends, an `alerts.notified_at` column, the `mail` and
+`mail-reminders` queues with two development workers, and HTML and text templates.
+
 ## Open issues
 
 - None known.

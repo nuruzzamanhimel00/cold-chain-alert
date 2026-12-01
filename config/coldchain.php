@@ -32,4 +32,23 @@ return [
         'allow_private_urls' => (bool) env('WEBHOOK_ALLOW_PRIVATE_URLS', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Company Mail Servers
+    |--------------------------------------------------------------------------
+    |
+    | Limits for the SMTP servers that companies set for themselves.
+    |
+    | "allow_private_hosts" lets them use a mail server on localhost or a
+    | private network, on any port and without TLS. It has an effect only when
+    | APP_ENV is "local".
+    |
+    */
+
+    'mail' => [
+        'ports' => [25, 465, 587, 2525],
+        'timeout_seconds' => 10,
+        'allow_private_hosts' => (bool) env('MAIL_ALLOW_PRIVATE_HOSTS', false),
+    ],
+
 ];

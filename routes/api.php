@@ -1,12 +1,16 @@
 <?php
 
 use App\Http\Controllers\Api\AlertController;
+use App\Http\Controllers\Api\AlertEmailSettingController;
 use App\Http\Controllers\Api\AlertRuleController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\GeneralSettingController;
+use App\Http\Controllers\Api\MailSettingController;
 use App\Http\Controllers\Api\ReadingController;
 use App\Http\Controllers\Api\SensorApiKeyController;
 use App\Http\Controllers\Api\SensorController;
 use App\Http\Controllers\Api\SensorReadingController;
+use App\Http\Controllers\Api\TestMailController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\WebhookDeliveryController;
 use App\Http\Controllers\Api\WebhookEndpointController;
@@ -104,6 +108,31 @@ Route::name('api.')->group(function () {
             Route::post('tenant/sensor-api-key', [SensorApiKeyController::class, 'store'])
                 ->can('generateSensorApiKey', Tenant::class)
                 ->name('sensor-api-key.store');
+
+            Route::prefix('settings')->name('settings.')->group(function () {
+                Route::get('general', [GeneralSettingController::class, 'show'])
+                    ->can('manageSettings', Tenant::class)
+                    ->name('general.show');
+                Route::put('general', [GeneralSettingController::class, 'update'])
+                    ->can('manageSettings', Tenant::class)
+                    ->name('general.update');
+                Route::get('mail', [MailSettingController::class, 'show'])
+                    ->can('manageSettings', Tenant::class)
+                    ->name('mail.show');
+                Route::put('mail', [MailSettingController::class, 'update'])
+                    ->can('manageSettings', Tenant::class)
+                    ->name('mail.update');
+                Route::post('mail/test', [TestMailController::class, 'store'])
+                    ->middleware('throttle:test-mail')
+                    ->can('manageSettings', Tenant::class)
+                    ->name('mail.test');
+                Route::get('alert-emails', [AlertEmailSettingController::class, 'show'])
+                    ->can('manageSettings', Tenant::class)
+                    ->name('alert-emails.show');
+                Route::put('alert-emails', [AlertEmailSettingController::class, 'update'])
+                    ->can('manageSettings', Tenant::class)
+                    ->name('alert-emails.update');
+            });
         });
     });
 });

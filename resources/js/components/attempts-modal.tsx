@@ -1,7 +1,7 @@
 import { Button } from '@/components/button';
 import { DeliveryStatusBadge } from '@/components/delivery-status-badge';
 import { Modal } from '@/components/modal';
-import { formatDateTime } from '@/lib/utils';
+import { useDateTime } from '@/hooks/use-date-time';
 import type { Delivery } from '@/types';
 
 /** The log of each attempt of one delivery. */
@@ -12,6 +12,8 @@ export function AttemptsModal({
     delivery: Delivery;
     onClose: () => void;
 }) {
+    const formatDateTime = useDateTime();
+
     return (
         <Modal title="Delivery attempts" onClose={onClose}>
             <p className="mb-3 text-sm break-all text-slate-500">

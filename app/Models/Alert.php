@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $triggered_at
  * @property CarbonImmutable|null $ended_at
  * @property float $trigger_value
+ * @property CarbonImmutable|null $notified_at When the company was last emailed that it is open.
  * @property AlertOperator $operator
  * @property float $threshold
  * @property int $duration_minutes
@@ -52,6 +53,7 @@ class Alert extends Model
             'triggered_at' => 'datetime',
             'ended_at' => 'datetime',
             'trigger_value' => 'float',
+            'notified_at' => 'datetime',
             'operator' => AlertOperator::class,
             'threshold' => 'float',
             'duration_minutes' => 'integer',

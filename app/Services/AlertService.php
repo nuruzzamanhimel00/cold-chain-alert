@@ -6,6 +6,7 @@ use App\Enums\AlertState;
 use App\Enums\WebhookEvent;
 use App\Models\Alert;
 use App\Models\AlertRule;
+use App\Models\Sensor;
 use App\Models\SensorReading;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -18,7 +19,11 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class AlertService
 {
-    public function __construct(private WebhookPublisher $webhooks) {}
+    public function __construct(
+        private WebhookPublisher $webhooks,
+        private GeneralSettingService $settingService,
+        private AlertNotifier $notifier,
+    ) {}
 
     /**
      * Record that a rule was broken for its full duration. A reading that ended
@@ -43,9 +48,20 @@ class AlertService
 
         if ($endedBy !== null) {
             $this->announce(WebhookEvent::AlertResolved, $alert, $endedBy->value, $endedBy->recorded_at);
+        } else {
+            // An alert that is already over was never open for the users.
+            $this->notifier->opened($alert);
         }
 
         return $alert;
+    }
+
+    /**
+     * A further reading broke the limit of an alert.
+     */
+    public function remind(Alert $alert, Sensor $sensor, SensorReading $reading): void
+    {
+        $this->notifier->stillAlerting($alert, $sensor, $reading);
     }
 
     /**
@@ -61,6 +77,7 @@ class AlertService
 
         if ($wasOpen) {
             $this->announce(WebhookEvent::AlertResolved, $alert, $value, $endedAt);
+            $this->notifier->resolved($alert, $value, $endedAt);
         }
     }
 
@@ -80,6 +97,9 @@ class AlertService
      */
     public function paginate(array $filters): LengthAwarePaginator
     {
+        // Dates and times without an offset are meant in the company's timezone.
+        $zone = $this->settingService->current()->timezoneOrDefault();
+
         return Alert::query()
             ->with('sensor')
             ->when($filters['state'] ?? null, fn (Builder $query, string $state) => $query->where('state', $state))
@@ -88,10 +108,10 @@ class AlertService
                 fn (Builder $sensor) => $sensor->where('external_id', $sensorId),
             ))
             ->when($filters['from'] ?? null, fn (Builder $query, string $from) => $query->where(
-                'started_at', '>=', CarbonImmutable::parse($from)->utc(),
+                'started_at', '>=', CarbonImmutable::parse($from, $zone)->utc(),
             ))
             ->when($filters['to'] ?? null, fn (Builder $query, string $to) => $query->where(
-                'started_at', '<=', $this->endOfRange($to),
+                'started_at', '<=', $this->endOfRange($to, $zone),
             ))
             ->latest('started_at')
             ->latest('id')
@@ -114,13 +134,13 @@ class AlertService
     }
 
     /**
-     * A date without a time includes the whole day (UTC).
+     * A date without a time includes that whole day.
      */
-    private function endOfRange(string $to): CarbonImmutable
+    private function endOfRange(string $to, string $zone): CarbonImmutable
     {
-        $end = CarbonImmutable::parse($to)->utc();
+        $end = CarbonImmutable::parse($to, $zone);
 
-        return strlen($to) === strlen('2026-01-01') ? $end->endOfDay() : $end;
+        return (strlen($to) === strlen('2026-01-01') ? $end->endOfDay() : $end)->utc();
     }
 
     /**

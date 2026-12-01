@@ -3,8 +3,8 @@ import { DataTable } from '@/components/data-table';
 import { Feedback } from '@/components/feedback';
 import { Modal } from '@/components/modal';
 import { Pagination } from '@/components/pagination';
+import { useDateTime } from '@/hooks/use-date-time';
 import { useResourceList } from '@/hooks/use-resource-list';
-import { formatDateTime } from '@/lib/utils';
 import { index } from '@/routes/api/sensors/readings';
 import type { Reading, Sensor } from '@/types';
 
@@ -16,6 +16,7 @@ export function ReadingsModal({
     sensor: Sensor;
     onClose: () => void;
 }) {
+    const formatDateTime = useDateTime();
     const readings = useResourceList<Reading>((page) =>
         index(sensor.id, { query: { page } }),
     );

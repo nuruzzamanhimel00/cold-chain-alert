@@ -39,18 +39,18 @@ export function DataTable<T extends { id: number }>({
                 <thead className="border-b border-slate-200 text-slate-500">
                     <tr>
                         {columns.map((column) => (
-                            <th key={column} className="px-4 py-3 font-medium">
+                            <th key={column} className="px-3 py-3 font-medium">
                                 {column}
                             </th>
                         ))}
                         {hasActions && (
-                            <th className="px-4 py-3">
+                            <th className="px-3 py-3">
                                 <span className="sr-only">Actions</span>
                             </th>
                         )}
                     </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 [&_td]:px-4 [&_td]:py-3">
+                <tbody className="divide-y divide-slate-100 [&_td]:px-3 [&_td]:py-3">
                     {items.map((item) => (
                         <tr key={item.id}>{row(item)}</tr>
                     ))}

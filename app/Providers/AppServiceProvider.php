@@ -56,6 +56,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)
             ->by((string) ($request->user()?->id ?: $request->ip())));
 
+        RateLimiter::for('test-mail', fn (Request $request) => Limit::perMinute(3)
+            ->by((string) $request->user()?->id));
+
         // Runs after the sensor API key has identified the tenant.
         RateLimiter::for('readings', fn () => Limit::perMinute(config()->integer('coldchain.readings_per_minute'))
             ->by('tenant:'.Tenant::currentId()));
@@ -76,6 +79,9 @@ class AppServiceProvider extends ServiceProvider
         DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=readings,default', 'queue');
         DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=webhooks', 'webhooks-1');
         DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=webhooks', 'webhooks-2');
+        // Alerts that open or end come before reminders; jobs set their own tries.
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=mail,mail-reminders', 'mail-1');
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=mail,mail-reminders', 'mail-2');
         DevCommands::artisan('schedule:work', 'scheduler');
     }
 

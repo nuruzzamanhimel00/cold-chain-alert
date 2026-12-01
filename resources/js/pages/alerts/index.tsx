@@ -9,8 +9,9 @@ import { PageHeader } from '@/components/page-header';
 import { Pagination } from '@/components/pagination';
 import { SelectField } from '@/components/select-field';
 import { TextField } from '@/components/text-field';
+import { useDateTime } from '@/hooks/use-date-time';
 import { useResourceList } from '@/hooks/use-resource-list';
-import { describeCondition, formatDateTime } from '@/lib/utils';
+import { describeCondition } from '@/lib/utils';
 import { index } from '@/routes/api/alerts';
 import type { Alert } from '@/types';
 
@@ -18,21 +19,21 @@ const noFilters = { from: '', to: '', sensor_id: '', state: '' };
 
 type Filters = typeof noFilters;
 
-/** The query of the filters that are filled in. */
+/**
+ * The query of the filters that are filled in. Dates mean whole days in the
+ * company's time zone, which the API applies.
+ */
 function toQuery({ from, to, sensor_id, state }: Filters) {
-    // Whole days in the viewer's time zone.
-    const instant = (date: string, time: string) =>
-        date ? new Date(`${date}T${time}`).toISOString() : undefined;
-
     return {
-        from: instant(from, '00:00:00'),
-        to: instant(to, '23:59:59'),
+        from: from || undefined,
+        to: to || undefined,
         sensor_id: sensor_id.trim() || undefined,
         state: state || undefined,
     };
 }
 
 export default function AlertsIndex() {
+    const formatDateTime = useDateTime();
     const [filters, setFilters] = useState(noFilters);
     // Paging keeps the applied filters while the inputs are being changed.
     const applied = useRef(noFilters);

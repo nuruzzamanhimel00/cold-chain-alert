@@ -12,6 +12,7 @@ dashboard (Inertia, TypeScript) that uses the same JSON API as any other client.
 - [Multi-tenancy](#multi-tenancy)
 - [Alert states](#alert-states)
 - [Webhooks and retries](#webhooks-and-retries)
+- [Alert emails](#alert-emails)
 - [Security](#security)
 - [Performance](#performance)
 - [Design decisions and trade-offs](#design-decisions-and-trade-offs)
@@ -38,6 +39,7 @@ processes yourself. Nothing is processed without them.
 ```bash
 php artisan queue:work --queue=readings,default   # stores readings, evaluates rules
 php artisan queue:work --queue=webhooks           # sends webhooks; run two or more
+php artisan queue:work --queue=mail,mail-reminders   # sends alert emails
 php artisan schedule:work                         # webhook retries and offline detection
 ```
 
@@ -80,7 +82,7 @@ http_response_code($valid ? 200 : 401);
 ```
 
 Run `php -S 127.0.0.1:9099 receiver.php`, then add the endpoint `http://127.0.0.1:9099/hook` with
-that secret on the Webhooks page. Stop the receiver to watch retries in the delivery log.
+that secret on the Webhook endpoints page. Stop the receiver to watch retries in the delivery log.
 
 ### Tests
 
@@ -94,8 +96,9 @@ composer ci:check       # frontend lint and types, Pint, PHPStan and the tests
 Set `APP_ENV=production`, `APP_DEBUG=false`, serve over HTTPS with `SESSION_SECURE_COOKIE=true`,
 keep the workers running under a process manager, and run the scheduler from cron
 (`* * * * * php artisan schedule:run`). Keep a real queue driver: with `QUEUE_CONNECTION=sync`,
-readings and webhooks would be processed inside the request. Back up `APP_KEY`; webhook secrets
-are encrypted with it. Monitor the workers and the `failed_jobs` table
+readings, webhooks and emails would be processed inside the request. Set `MAIL_*` to a real mail
+server for companies that have none of their own. Back up `APP_KEY`; webhook secrets and mail
+passwords are encrypted with it. Monitor the workers and the `failed_jobs` table
 (`php artisan queue:retry all`).
 
 ## Using the API
@@ -137,27 +140,36 @@ curl "http://localhost:8000/api/alerts?state=ALERTING&sensor_id=fridge-01" \
 `{sensor}`, `{rule}`, `{user}`, `{endpoint}` and `{delivery}` are the numeric `id` from the API.
 The `sensor_id` in readings and filters is the device ID, such as `fridge-01`.
 
-| Method and path                                             | Access | Purpose / body                                                          |
-| ----------------------------------------------------------- | ------ | ----------------------------------------------------------------------- |
-| `POST /api/login`                                           | public | `email`, `password`                                                     |
-| `POST /api/logout`, `GET /api/me`                           | both   |                                                                         |
-| `POST /api/readings`                                        | sensor | `sensor_id`, `value`, optional `timestamp` (ISO 8601). Returns 202      |
-| `GET /api/sensors`                                          | both   | Sensor status: latest reading and `online` / `offline`                  |
-| `GET /api/sensors/{sensor}`                                 | both   |                                                                         |
-| `POST /api/sensors`, `PUT`, `DELETE .../{sensor}`           | owner  | `sensor_id`, `name`, `location`, `unit`, `offline_after_minutes`        |
-| `GET /api/sensors/{sensor}/readings`                        | both   | Newest first                                                            |
-| `GET`, `POST /api/sensors/{sensor}/rules`                   | owner  | `operator` (`>` or `<`), `threshold`, `duration_minutes`                |
-| `PUT`, `DELETE /api/rules/{rule}`                           | owner  |                                                                         |
-| `GET /api/alerts`                                           | both   | Filters `from`, `to`, `sensor_id`, `state` (`ALERTING`, `RESOLVED`)     |
-| `GET`, `POST /api/webhook-endpoints`                        | owner  | `url`, `events[]`, `is_active`, `secret` (optional, min. 16 characters) |
-| `GET`, `PUT`, `DELETE .../{endpoint}`                       | owner  |                                                                         |
-| `GET /api/webhook-deliveries`                               | both   | Filters `endpoint_id`, `status` (`pending`, `delivered`, `failed`)      |
-| `POST /api/webhook-deliveries/{delivery}/resend`            | owner  | Returns 202                                                             |
-| `POST /api/tenant/sensor-api-key`                           | owner  | Replaces the key                                                        |
-| `GET`, `POST /api/users`, `GET`, `PUT`, `DELETE .../{user}` | owner  | `name`, `email`, `role` (`owner`, `staff`), `password`                  |
+| Method and path                                             | Access | Purpose / body                                                           |
+| ----------------------------------------------------------- | ------ | ------------------------------------------------------------------------ |
+| `POST /api/login`                                           | public | `email`, `password`                                                      |
+| `POST /api/logout`, `GET /api/me`                           | both   |                                                                          |
+| `POST /api/readings`                                        | sensor | `sensor_id`, `value`, optional `timestamp` (ISO 8601). Returns 202       |
+| `GET /api/sensors`                                          | both   | Sensor status: latest reading and `online` / `offline`                   |
+| `GET /api/sensors/{sensor}`                                 | both   |                                                                          |
+| `POST /api/sensors`, `PUT`, `DELETE .../{sensor}`           | owner  | `sensor_id`, `name`, `location`, `unit`, `offline_after_minutes`         |
+| `GET /api/sensors/{sensor}/readings`                        | both   | Newest first                                                             |
+| `GET`, `POST /api/sensors/{sensor}/rules`                   | owner  | `operator` (`>` or `<`), `threshold`, `duration_minutes`                 |
+| `PUT`, `DELETE /api/rules/{rule}`                           | owner  |                                                                          |
+| `GET /api/alerts`                                           | both   | Filters `from`, `to`, `sensor_id`, `state` (`ALERTING`, `RESOLVED`)      |
+| `GET`, `POST /api/webhook-endpoints`                        | owner  | `url`, `events[]`, `is_active`, `secret` (optional, min. 16 characters)  |
+| `GET`, `PUT`, `DELETE .../{endpoint}`                       | owner  |                                                                          |
+| `GET /api/webhook-deliveries`                               | both   | Filters `endpoint_id`, `status` (`pending`, `delivered`, `failed`)       |
+| `POST /api/webhook-deliveries/{delivery}/resend`            | owner  | Returns 202                                                              |
+| `POST /api/tenant/sensor-api-key`                           | owner  | Replaces the key                                                         |
+| `GET`, `POST /api/users`, `GET`, `PUT`, `DELETE .../{user}` | owner  | `name`, `email`, `role` (`owner`, `staff`), `password`                   |
+| `GET`, `PUT /api/settings/general`                          | owner  | `company_name`, `contact_email`, `timezone`                              |
+| `GET`, `PUT /api/settings/mail`                             | owner  | `smtp_*`, `from_address`, `from_name`; see [Alert emails](#alert-emails) |
+| `POST /api/settings/mail/test`                              | owner  | Sends a test email to the signed in owner; 3 a minute                    |
+| `GET`, `PUT /api/settings/alert-emails`                     | owner  | `recipients`, `repeat_interval_minutes`                                  |
 
 `from` and `to` filter on the time an alert started. A `to` date without a time includes that
-whole day (UTC).
+whole day. Dates and times without an offset are in the company's time zone, which is
+`Asia/Dhaka` until the company chooses another.
+
+The settings belong to one company; an empty value uses the default. The company name is shown in
+place of the tenant's name. The time zone (default `Asia/Dhaka`) is used for the times on the pages
+and in alert emails.
 
 For owners, `GET /api/sensors` also lists each sensor's `alert_rules` with `seconds_until_alert`:
 how long until a further breaking reading raises the alert, or `null` when none is pending. The
@@ -353,8 +365,42 @@ webhook workers, and add more as the number of endpoints grows.
 result, the event is sent again, so receivers should ignore an `X-Event-Id` they have handled. Order
 is not guaranteed; `data.occurred_at` says when something happened.
 
+## Alert emails
+
+The users of a company are emailed about the state of its sensors' alerts:
+
+| What happens                                            | Email                    |
+| ------------------------------------------------------- | ------------------------ |
+| An alert starts                                         | ALERTING                 |
+| A further reading breaks the limit while it is open     | ALERTING again           |
+| The alert ends, also because its rule or sensor changed | RESOLVED, once           |
+| Readings within the limit while no alert is open        | none                     |
+| A late reading reveals an alert that was already over   | none (webhooks are sent) |
+
+Owners choose on the Settings page (or with `PUT /api/settings/alert-emails`) who receives them
+(`all`, `owners`, `staff` or `none`; everyone by default) and the minimum time between the emails
+about one open alert (`repeat_interval_minutes`). The default 0 sends one for every further bad
+reading, which for a sensor that reports often is a lot of mail. A repeated email is only sent for
+the sensor's newest reading, not older than 15 minutes, so readings sent in bulk after an outage do
+not flood anyone.
+
+**Mail server.** A company can set its own SMTP server (`smtp_host`, `smtp_port`,
+`smtp_encryption` `tls` or `starttls`, `smtp_username`, `smtp_password`, `from_address`,
+`from_name`). Without one, the application's `MAIL_*` mailer is used; with `MAIL_MAILER=log` the
+emails are only written to `storage/logs`. For safety the server must be public, on port 25, 465,
+587 or 2525, with TLS. To try a mail server on your own machine, set `MAIL_ALLOW_PRIVATE_HOSTS=true`
+(with `APP_ENV=local`).
+
+**Delivery.** Each email is a queued job per recipient, stored in the same transaction as the alert.
+Opening and ending emails are tried 5 times with growing delays and go first; repeated ones are
+tried once. Links in the emails use `APP_URL`.
+
 ## Security
 
+- **Mail servers:** a company's SMTP host must resolve only to public addresses, checked when saved
+  and before every email; the connection goes to the checked address and the certificate is verified
+  against the host name. The password is encrypted, never returned, and must be entered again when the
+  server or user name changes. Error messages do not repeat what the server said.
 - **SSRF:** only `http`/`https`; every address the host resolves to must be public (loopback,
   private, link-local, multicast and IPv4-wrapping IPv6 ranges are refused). The URL is checked when
   saved and before every request, the connection is pinned to the checked addresses, and redirects

@@ -18,7 +18,8 @@ export function RowActions({
     children,
 }: RowActionsProps) {
     return (
-        <div className="flex justify-end gap-2">
+        // Smaller than page buttons, so wide tables fit beside the sidebar.
+        <div className="flex justify-end gap-2 [&_button]:px-3 [&_button]:py-1.5">
             {children}
             {onEdit && (
                 <Button type="button" variant="secondary" onClick={onEdit}>

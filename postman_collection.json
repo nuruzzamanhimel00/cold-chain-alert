@@ -84,6 +84,18 @@
             "value": ""
         },
         {
+            "key": "general_settings",
+            "value": ""
+        },
+        {
+            "key": "mail_settings",
+            "value": ""
+        },
+        {
+            "key": "alert_email_settings",
+            "value": ""
+        },
+        {
             "key": "future_time",
             "value": ""
         }
@@ -1292,7 +1304,255 @@
             ]
         },
         {
-            "name": "8. Refused requests",
+            "name": "8. Settings",
+            "item": [
+                {
+                    "name": "Show general settings",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                                    "if (pm.response.code < 300) {",
+                                    "    pm.collectionVariables.set('general_settings', JSON.stringify(pm.response.json().data));",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/settings/general",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "settings", "general"]
+                        }
+                    }
+                },
+                {
+                    "name": "Update general settings",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/settings/general",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "settings", "general"]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{{general_settings}}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Sends back what the request above returned, so running the collection changes nothing. Fields: company_name, contact_email, timezone (an empty one uses the default)."
+                    }
+                },
+                {
+                    "name": "Show mail settings",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                                    "if (pm.response.code < 300) {",
+                                    "    pm.collectionVariables.set('mail_settings', JSON.stringify(pm.response.json().data));",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/settings/mail",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "settings", "mail"]
+                        }
+                    }
+                },
+                {
+                    "name": "Update mail settings",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/settings/mail",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "settings", "mail"]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{{mail_settings}}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Sends back what the request above returned, so nothing changes; the saved password is kept. Fields: smtp_host, smtp_port, smtp_encryption (tls or starttls), smtp_username, smtp_password, from_address, from_name. An empty smtp_host uses the system mail server. POST /api/settings/mail/test sends a test email to the signed in owner."
+                    }
+                },
+                {
+                    "name": "Show alert email choices",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                                    "if (pm.response.code < 300) {",
+                                    "    pm.collectionVariables.set('alert_email_settings', JSON.stringify(pm.response.json().data));",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/settings/alert-emails",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "settings", "alert-emails"]
+                        }
+                    }
+                },
+                {
+                    "name": "Update alert email choices",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Tenant-ID",
+                                "value": "{{tenant_id}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/settings/alert-emails",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "settings", "alert-emails"]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{{alert_email_settings}}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Sends back what the request above returned. Fields: recipients (all, owners, staff, none) and repeat_interval_minutes (0 emails for every further reading outside the limit)."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "9. Refused requests",
             "item": [
                 {
                     "name": "Staff may view sensors",
@@ -1559,7 +1819,7 @@
             ]
         },
         {
-            "name": "9. Clean up",
+            "name": "10. Clean up",
             "item": [
                 {
                     "name": "Delete rule",

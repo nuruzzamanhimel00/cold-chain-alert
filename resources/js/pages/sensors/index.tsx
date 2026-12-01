@@ -12,8 +12,8 @@ import { RulesModal } from '@/components/rules-modal';
 import { SensorAlerts } from '@/components/sensor-alerts';
 import { SensorFormModal } from '@/components/sensor-form-modal';
 import { SensorStatus } from '@/components/sensor-status';
+import { useDateTime } from '@/hooks/use-date-time';
 import { useResourceList } from '@/hooks/use-resource-list';
-import { formatDateTime } from '@/lib/utils';
 import { destroy, index } from '@/routes/api/sensors';
 import type { Sensor } from '@/types';
 
@@ -21,6 +21,7 @@ const REFRESH_MILLISECONDS = 5000;
 
 export default function SensorsIndex() {
     const { auth } = usePage().props;
+    const formatDateTime = useDateTime();
     const canManage = auth.user.role === 'owner';
     const sensors = useResourceList<Sensor>((page) =>
         index({ query: { page } }),

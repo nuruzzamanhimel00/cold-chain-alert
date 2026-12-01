@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Alert;
 use App\Models\AlertRule;
+use App\Models\GeneralSetting;
 use App\Models\Sensor;
 use App\Models\Tenant;
 use App\Models\User;
@@ -66,6 +67,8 @@ it('keeps showing alerts of a deleted sensor', function () {
 
 it('filters the history', function (array $filters, array $expected) {
     $user = User::factory()->create();
+    // The days below are UTC days.
+    GeneralSetting::factory()->create(['tenant_id' => $user->tenant_id, 'timezone' => 'UTC']);
     alertFor($user->tenant, '2026-11-24 23:59:59', ['external_id' => 'freezer'], resolved: true);
     alertFor($user->tenant, '2026-11-25 00:00:00', ['external_id' => 'fridge'], resolved: true);
     alertFor($user->tenant, '2026-11-26 23:59:59', ['external_id' => 'cellar']);

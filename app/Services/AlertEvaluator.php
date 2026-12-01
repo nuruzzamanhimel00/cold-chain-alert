@@ -40,7 +40,7 @@ class AlertEvaluator
             }
 
             if ($rule->isBrokenBy($reading->value)) {
-                $this->handleBadReading($sensor, $rule, $reading->recorded_at);
+                $this->handleBadReading($sensor, $rule, $reading);
             } else {
                 $this->handleGoodReading($sensor, $rule, $reading);
             }
@@ -73,14 +73,19 @@ class AlertEvaluator
             ->first()?->recorded_at;
     }
 
-    private function handleBadReading(Sensor $sensor, AlertRule $rule, CarbonImmutable $time): void
+    private function handleBadReading(Sensor $sensor, AlertRule $rule, SensorReading $reading): void
     {
-        // Further bad readings of an episode that already alerted change nothing.
-        if ($this->alertCovering($rule, $time) !== null) {
+        $alert = $this->alertCovering($rule, $reading->recorded_at);
+
+        // Further bad readings of an episode that already alerted change nothing;
+        // the users may be reminded that it is still open.
+        if ($alert !== null) {
+            $this->alertService->remind($alert, $sensor, $reading);
+
             return;
         }
 
-        $this->evaluateEpisode($sensor, $rule, $time);
+        $this->evaluateEpisode($sensor, $rule, $reading->recorded_at);
     }
 
     /**
