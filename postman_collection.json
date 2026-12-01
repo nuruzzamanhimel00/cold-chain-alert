@@ -29,7 +29,7 @@
         },
         {
             "key": "password",
-            "value": "password"
+            "value": "12345678"
         },
         {
             "key": "webhook_url",

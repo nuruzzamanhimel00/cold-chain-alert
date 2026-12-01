@@ -25,7 +25,7 @@ git clone <repository-url> cold-chain-alert
 cd cold-chain-alert
 cp .env.example .env          # then set DB_USERNAME and DB_PASSWORD
 composer setup                # dependencies, app key, migrations, frontend build
-php artisan db:seed           # demo data, run once (does nothing in production)
+php artisan db:seed           # demo data (does nothing in production)
 php artisan dev               # web server, queue workers, scheduler and Vite
 ```
 
@@ -45,7 +45,8 @@ Restart the workers and the scheduler after changing code or `.env`.
 
 ### Demo accounts
 
-All use the password `password`.
+All use the password `12345678`. To create the owner and staff accounts again, or to reset their
+password and role, run `php artisan db:seed --class=UserSeeder`.
 
 | Company       | Owner                 | Staff                 | Sensor       | Rule             |
 | ------------- | --------------------- | --------------------- | ------------ | ---------------- |
@@ -114,7 +115,7 @@ instead of a token.
 ```bash
 # 1. Sign in. The response holds the token and data.tenant_id.
 curl -X POST http://localhost:8000/api/login -H "Accept: application/json" \
-  -d email=owner@pharmacy.test -d password=password
+  -d email=owner@pharmacy.test -d password=12345678
 
 # 2. Create the sensor API key.
 curl -X POST http://localhost:8000/api/tenant/sensor-api-key -H "Accept: application/json" \

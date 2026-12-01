@@ -17,7 +17,7 @@
 resolution (404 for another tenant), tenant-scoping trait that fails without a tenant,
 login and API rate limits, safe 404 responses, demo seeder.
 
-**Demo accounts** (`php artisan db:seed`, password `password`):
+**Demo accounts** (`php artisan db:seed`, password `12345678`):
 `owner@pharmacy.test`, `staff@pharmacy.test`, `owner@foods.test`, `staff@foods.test`.
 
 **Testing:** Pest suite passing, Pint, TypeScript, `vp check` and production build passing.
